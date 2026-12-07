@@ -1,0 +1,518 @@
+# -*- coding: utf-8 -*-
+"""Vertex data structures, geometry extraction, and Qt table model."""
+
+import math
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
+
+from qgis.PyQt import QtCore, QtGui
+from qgis.core import QgsGeometry, QgsWkbTypes
+
+from .qt_compat import (
+    ALIGN_CENTER,
+    ALIGN_RIGHT,
+    ALIGN_VCENTER,
+    ITEM_EDITABLE,
+    ITEM_ENABLED,
+    ITEM_SELECTABLE,
+    ORIENT_HORIZONTAL,
+    ROLE_ALIGNMENT,
+    ROLE_BACKGROUND,
+    ROLE_DISPLAY,
+    ROLE_EDIT,
+    ROLE_FOREGROUND,
+    ROLE_TOOLTIP,
+    qt_enum,
+)
+
+POLYGON_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PolygonGeometry")
+
+
+@dataclass
+class VertexRecord:
+    """Represents a single vertex extracted from a vector feature geometry."""
+
+    fid: int
+    part: int
+    ring: int
+    vertex: int
+    global_index: int
+    vertex_count: int
+    x: float
+    y: float
+    z: Optional[float]
+    m: Optional[float]
+    distance_from_start: float
+    total_length: float
+    segment_length_prev: float
+    segment_length_next: float
+    progress: float
+    has_z: bool
+    has_m: bool
+    is_polygon_ring: bool
+    prev_row: Optional[int] = None
+    next_row: Optional[int] = None
+    slope_behind: Optional[float] = None
+    slope_ahead: Optional[float] = None
+    preview_value: Optional[float] = None
+    preview_axis: Optional[str] = None
+    preview_error: Optional[str] = None
+
+    def get_axis(self, axis: str) -> Optional[float]:
+        """Return the coordinate or slope value for 'X', 'Y', 'Z', 'M', 'SLOPE_BEHIND', or 'SLOPE_AHEAD'."""
+        key = axis.upper()
+        if key == "X":
+            return self.x
+        if key == "Y":
+            return self.y
+        if key == "Z":
+            return self.z
+        if key == "M":
+            return self.m
+        if key == "SLOPE_BEHIND":
+            return self.slope_behind
+        if key == "SLOPE_AHEAD":
+            return self.slope_ahead
+        raise ValueError(f"Unsupported coordinate axis: {axis}")
+
+
+def _clean_coord(val: float) -> Optional[float]:
+    if val is None or math.isnan(val):
+        return None
+    return float(val)
+
+
+def extract_vertices_from_features(
+    features,
+    include_closing_polygon_vertex: bool = False,
+) -> Tuple[List[VertexRecord], Dict[int, object]]:
+    """Extract VertexRecord items from an iterable of QgsFeature instances.
+
+    :param features: Iterable of QgsFeature objects.
+    :param include_closing_polygon_vertex: Whether to include the duplicate closing
+        vertex of polygon rings. Excluded by default because QGIS automatically
+        keeps ring start and end synchronized when moving either vertex.
+    :returns: Tuple of (list of VertexRecord, mapping of fid -> QgsFeature).
+    """
+    records: List[VertexRecord] = []
+    feature_map: Dict[int, object] = {}
+
+    for feat in features:
+        fid = feat.id()
+        feature_map[fid] = feat
+        geom: QgsGeometry = feat.geometry()
+        if geom is None or geom.isNull() or geom.isEmpty():
+            continue
+
+        wkb_type = geom.wkbType()
+        has_z = QgsWkbTypes.hasZ(wkb_type)
+        has_m = QgsWkbTypes.hasM(wkb_type)
+        is_polygon = geom.type() == POLYGON_GEOMETRY
+        ag = geom.constGet()
+        if ag is None:
+            continue
+
+        global_idx = 0
+        part_count = ag.partCount()
+        for p in range(part_count):
+            ring_count = ag.ringCount(p)
+            for r in range(ring_count):
+                raw_count = ag.vertexCount(p, r)
+                if raw_count <= 0:
+                    continue
+
+                pts = [ag.vertexAt(_vid(p, r, v)) for v in range(raw_count)]
+                limit = raw_count
+                is_closed_poly_ring = False
+                if is_polygon and raw_count >= 4:
+                    p0, p_last = pts[0], pts[-1]
+                    if math.isclose(p0.x(), p_last.x(), abs_tol=1e-12) and math.isclose(
+                        p0.y(), p_last.y(), abs_tol=1e-12
+                    ):
+                        is_closed_poly_ring = True
+                        if not include_closing_polygon_vertex:
+                            limit = raw_count - 1
+
+                # Compute planar cumulative distances along raw vertices
+                raw_cum_dists = [0.0] * raw_count
+                seg_lengths = [0.0] * max(0, raw_count - 1)
+                for i in range(raw_count - 1):
+                    dx = pts[i + 1].x() - pts[i].x()
+                    dy = pts[i + 1].y() - pts[i].y()
+                    seg = math.hypot(dx, dy)
+                    seg_lengths[i] = seg
+                    raw_cum_dists[i + 1] = raw_cum_dists[i] + seg
+
+                total_ring_length = raw_cum_dists[-1]
+                span_for_progress = raw_cum_dists[limit - 1] if limit > 1 else 0.0
+                ring_start_row = len(records)
+
+                for v in range(limit):
+                    pt = pts[v]
+                    dist_start = raw_cum_dists[v]
+
+                    if v > 0:
+                        prev_row = ring_start_row + v - 1
+                        prev_len = seg_lengths[v - 1]
+                    elif is_closed_poly_ring and limit >= 3 and len(seg_lengths) >= limit:
+                        prev_row = ring_start_row + limit - 1
+                        prev_len = seg_lengths[limit - 1]
+                    else:
+                        prev_row = None
+                        prev_len = 0.0
+
+                    if v < limit - 1:
+                        next_row = ring_start_row + v + 1
+                        next_len = seg_lengths[v]
+                    elif is_closed_poly_ring and limit >= 3 and len(seg_lengths) >= limit:
+                        next_row = ring_start_row
+                        next_len = seg_lengths[limit - 1]
+                    else:
+                        next_row = None
+                        next_len = 0.0
+
+                    if span_for_progress > 0.0:
+                        progress = dist_start / span_for_progress
+                    elif limit > 1:
+                        progress = v / float(limit - 1)
+                    else:
+                        progress = 0.0
+
+                    records.append(
+                        VertexRecord(
+                            fid=fid,
+                            part=p,
+                            ring=r,
+                            vertex=v,
+                            global_index=global_idx,
+                            vertex_count=limit,
+                            x=float(pt.x()),
+                            y=float(pt.y()),
+                            z=_clean_coord(pt.z()) if has_z else None,
+                            m=_clean_coord(pt.m()) if has_m else None,
+                            distance_from_start=dist_start,
+                            total_length=total_ring_length,
+                            segment_length_prev=prev_len,
+                            segment_length_next=next_len,
+                            progress=progress,
+                            has_z=has_z,
+                            has_m=has_m,
+                            is_polygon_ring=is_closed_poly_ring,
+                            prev_row=prev_row,
+                            next_row=next_row,
+                        )
+                    )
+                    global_idx += 1
+
+                # Populate slope_behind and slope_ahead (%) once all ring vertices are added
+                for row_idx in range(ring_start_row, len(records)):
+                    rec = records[row_idx]
+                    if rec.prev_row is not None and rec.segment_length_prev > 1e-12:
+                        z_prev = records[rec.prev_row].z
+                        if rec.z is not None and z_prev is not None:
+                            rec.slope_behind = ((rec.z - z_prev) / rec.segment_length_prev) * 100.0
+                    if rec.next_row is not None and rec.segment_length_next > 1e-12:
+                        z_next = records[rec.next_row].z
+                        if rec.z is not None and z_next is not None:
+                            rec.slope_ahead = ((z_next - rec.z) / rec.segment_length_next) * 100.0
+
+    return records, feature_map
+
+
+def _vid(part: int, ring: int, vertex: int):
+    from qgis.core import QgsVertexId
+
+    return QgsVertexId(part, ring, vertex)
+
+
+class VertexTableModel(QtCore.QAbstractTableModel):
+    """High-performance Qt table model for displaying and editing vertices."""
+
+    COL_FID = 0
+    COL_PART = 1
+    COL_RING = 2
+    COL_VERTEX = 3
+    COL_X = 4
+    COL_Y = 5
+    COL_Z = 6
+    COL_M = 7
+    COL_SLOPE_BEHIND = 8
+    COL_SLOPE_AHEAD = 9
+    COL_DIST = 10
+    COL_PREVIEW = 11
+    COL_DELTA = 12
+
+    HEADERS = [
+        "FID",
+        "Part",
+        "Ring",
+        "Vertex",
+        "X",
+        "Y",
+        "Z",
+        "M",
+        "Slope Behind (%)",
+        "Slope Ahead (%)",
+        "Distance",
+        "Preview",
+        "Delta",
+    ]
+
+    AXIS_FOR_COL = {
+        COL_X: "X",
+        COL_Y: "Y",
+        COL_Z: "Z",
+        COL_M: "M",
+    }
+
+    USER_TOGGLEABLE_COLUMNS = [
+        COL_FID,
+        COL_PART,
+        COL_RING,
+        COL_VERTEX,
+        COL_X,
+        COL_Y,
+        COL_Z,
+        COL_M,
+        COL_SLOPE_BEHIND,
+        COL_SLOPE_AHEAD,
+        COL_DIST,
+    ]
+
+    inlineEditRequested = QtCore.pyqtSignal(int, str, float)
+    slopeEditRequested = QtCore.pyqtSignal(int, str, float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._records: List[VertexRecord] = []
+        self._coord_precision = 6
+        self._editable = False
+
+    def set_records(self, records: List[VertexRecord], editable: bool = False):
+        self.beginResetModel()
+        self._records = list(records)
+        self._editable = editable
+        self.endResetModel()
+
+    def set_editable(self, editable: bool):
+        if self._editable != editable:
+            self._editable = editable
+            if self._records:
+                top_left = self.index(0, self.COL_X)
+                bottom_right = self.index(len(self._records) - 1, self.COL_SLOPE_AHEAD)
+                self.dataChanged.emit(top_left, bottom_right)
+
+    def set_precision(self, precision: int):
+        self._coord_precision = max(0, min(12, int(precision)))
+        if self._records:
+            top_left = self.index(0, self.COL_X)
+            bottom_right = self.index(len(self._records) - 1, self.COL_DELTA)
+            self.dataChanged.emit(top_left, bottom_right)
+
+    def records(self) -> List[VertexRecord]:
+        return self._records
+
+    def record_at(self, row: int) -> Optional[VertexRecord]:
+        if 0 <= row < len(self._records):
+            return self._records[row]
+        return None
+
+    def clear_preview(self):
+        if not self._records:
+            return
+        for rec in self._records:
+            rec.preview_value = None
+            rec.preview_axis = None
+            rec.preview_error = None
+        top_left = self.index(0, 0)
+        bottom_right = self.index(len(self._records) - 1, self.columnCount() - 1)
+        self.dataChanged.emit(top_left, bottom_right)
+
+    def apply_preview(self, preview_map: Dict[int, Tuple[str, Optional[float], Optional[str]]]):
+        """Update preview values by row index: {row: (axis, new_val, error_msg)}."""
+        for rec in self._records:
+            rec.preview_value = None
+            rec.preview_axis = None
+            rec.preview_error = None
+        for row, (axis, val, err) in preview_map.items():
+            if 0 <= row < len(self._records):
+                self._records[row].preview_axis = axis
+                self._records[row].preview_value = val
+                self._records[row].preview_error = err
+        if self._records:
+            top_left = self.index(0, 0)
+            bottom_right = self.index(len(self._records) - 1, self.columnCount() - 1)
+            self.dataChanged.emit(top_left, bottom_right)
+
+    def rowCount(self, parent=QtCore.QModelIndex()) -> int:
+        if parent.isValid():
+            return 0
+        return len(self._records)
+
+    def columnCount(self, parent=QtCore.QModelIndex()) -> int:
+        if parent.isValid():
+            return 0
+        return len(self.HEADERS)
+
+    def headerData(self, section: int, orientation, role=ROLE_DISPLAY):
+        if role == ROLE_DISPLAY and orientation == ORIENT_HORIZONTAL:
+            if 0 <= section < len(self.HEADERS):
+                return self.HEADERS[section]
+        return None
+
+    def flags(self, index: QtCore.QModelIndex):
+        if not index.isValid():
+            return ITEM_ENABLED
+        base = ITEM_ENABLED | ITEM_SELECTABLE
+        if not self._editable:
+            return base
+        col = index.column()
+        if col in self.AXIS_FOR_COL:
+            return base | ITEM_EDITABLE
+        row = index.row()
+        if 0 <= row < len(self._records):
+            rec = self._records[row]
+            if col == self.COL_SLOPE_BEHIND and rec.prev_row is not None and rec.segment_length_prev > 1e-12:
+                return base | ITEM_EDITABLE
+            if col == self.COL_SLOPE_AHEAD and rec.next_row is not None and rec.segment_length_next > 1e-12:
+                return base | ITEM_EDITABLE
+        return base
+
+    def _fmt(self, val: Optional[float]) -> str:
+        if val is None or math.isnan(val):
+            return ""
+        return f"{val:.{self._coord_precision}f}"
+
+    def _fmt_slope(self, val: Optional[float]) -> str:
+        if val is None or math.isnan(val):
+            return ""
+        prec = max(2, min(4, self._coord_precision))
+        return f"{val:.{prec}f}%"
+
+    def _fmt_signed(self, val: Optional[float]) -> str:
+        if val is None or math.isnan(val):
+            return ""
+        return f"{val:+.{self._coord_precision}f}"
+
+    def data(self, index: QtCore.QModelIndex, role=ROLE_DISPLAY):
+        if not index.isValid():
+            return None
+        row = index.row()
+        col = index.column()
+        if not (0 <= row < len(self._records)):
+            return None
+        rec = self._records[row]
+
+        if role == ROLE_ALIGNMENT:
+            if col <= self.COL_VERTEX:
+                return ALIGN_CENTER | ALIGN_VCENTER
+            return ALIGN_RIGHT | ALIGN_VCENTER
+
+        if role == ROLE_BACKGROUND:
+            if rec.preview_error:
+                return QtGui.QBrush(QtGui.QColor(254, 226, 226))
+            if rec.preview_value is not None and col in (self.COL_PREVIEW, self.COL_DELTA):
+                return QtGui.QBrush(QtGui.QColor(254, 243, 199))
+            return None
+
+        if role == ROLE_FOREGROUND:
+            if rec.preview_error:
+                return QtGui.QBrush(QtGui.QColor(185, 28, 28))
+            if rec.preview_value is not None and col in (self.COL_PREVIEW, self.COL_DELTA):
+                return QtGui.QBrush(QtGui.QColor(146, 64, 14))
+            return None
+
+        if role == ROLE_TOOLTIP:
+            if rec.preview_error:
+                return rec.preview_error
+            if rec.preview_value is not None and rec.preview_axis:
+                old_val = rec.get_axis(rec.preview_axis)
+                return f"Preview {rec.preview_axis}: {self._fmt(old_val)} -> {self._fmt(rec.preview_value)}"
+            if col == self.COL_SLOPE_BEHIND:
+                if rec.prev_row is None:
+                    return "No previous vertex in this part/ring"
+                if rec.segment_length_prev <= 1e-12:
+                    return "Zero horizontal distance from previous vertex"
+                return "Slope from previous vertex (%). Editing holds previous vertex fixed and updates this vertex's Z."
+            if col == self.COL_SLOPE_AHEAD:
+                if rec.next_row is None:
+                    return "No next vertex in this part/ring"
+                if rec.segment_length_next <= 1e-12:
+                    return "Zero horizontal distance to next vertex"
+                return "Slope toward next vertex (%). Editing holds this vertex fixed and updates next vertex's Z."
+            return None
+
+        if role in (ROLE_DISPLAY, ROLE_EDIT):
+            if col == self.COL_FID:
+                return str(rec.fid) if role == ROLE_DISPLAY else rec.fid
+            if col == self.COL_PART:
+                return str(rec.part) if role == ROLE_DISPLAY else rec.part
+            if col == self.COL_RING:
+                return str(rec.ring) if role == ROLE_DISPLAY else rec.ring
+            if col == self.COL_VERTEX:
+                return str(rec.vertex) if role == ROLE_DISPLAY else rec.vertex
+            if col == self.COL_X:
+                return self._fmt(rec.x) if role == ROLE_DISPLAY else rec.x
+            if col == self.COL_Y:
+                return self._fmt(rec.y) if role == ROLE_DISPLAY else rec.y
+            if col == self.COL_Z:
+                if role == ROLE_EDIT:
+                    return 0.0 if rec.z is None else rec.z
+                return self._fmt(rec.z)
+            if col == self.COL_M:
+                if role == ROLE_EDIT:
+                    return 0.0 if rec.m is None else rec.m
+                return self._fmt(rec.m)
+            if col == self.COL_SLOPE_BEHIND:
+                if role == ROLE_EDIT:
+                    return 0.0 if rec.slope_behind is None else rec.slope_behind
+                return self._fmt_slope(rec.slope_behind)
+            if col == self.COL_SLOPE_AHEAD:
+                if role == ROLE_EDIT:
+                    return 0.0 if rec.slope_ahead is None else rec.slope_ahead
+                return self._fmt_slope(rec.slope_ahead)
+            if col == self.COL_DIST:
+                return f"{rec.distance_from_start:.3f}" if role == ROLE_DISPLAY else rec.distance_from_start
+            if col == self.COL_PREVIEW:
+                if rec.preview_error:
+                    return "ERR"
+                if rec.preview_value is not None and rec.preview_axis:
+                    return f"{rec.preview_axis}: {self._fmt(rec.preview_value)}"
+                return ""
+            if col == self.COL_DELTA:
+                if rec.preview_error or rec.preview_value is None or not rec.preview_axis:
+                    return ""
+                old_val = rec.get_axis(rec.preview_axis)
+                old_num = 0.0 if old_val is None else old_val
+                return self._fmt_signed(rec.preview_value - old_num)
+        return None
+
+    def setData(self, index: QtCore.QModelIndex, value, role=ROLE_EDIT) -> bool:
+        if not index.isValid() or role != ROLE_EDIT or not self._editable:
+            return False
+        col = index.column()
+        raw_str = str(value).strip()
+        if col in (self.COL_SLOPE_BEHIND, self.COL_SLOPE_AHEAD):
+            if raw_str.endswith("%"):
+                raw_str = raw_str[:-1].strip()
+            try:
+                num = float(raw_str)
+            except (TypeError, ValueError):
+                return False
+            if math.isnan(num) or math.isinf(num):
+                return False
+            direction = "behind" if col == self.COL_SLOPE_BEHIND else "ahead"
+            self.slopeEditRequested.emit(index.row(), direction, num)
+            return True
+
+        axis = self.AXIS_FOR_COL.get(col)
+        if axis is None:
+            return False
+        try:
+            num = float(raw_str)
+        except (TypeError, ValueError):
+            return False
+        if math.isnan(num) or math.isinf(num):
+            return False
+        self.inlineEditRequested.emit(index.row(), axis, num)
+        return True

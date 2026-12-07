@@ -1,0 +1,19 @@
+[general]
+name=Advanced Vertex Editor
+qgisMinimumVersion=3.28
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Companion Vertex Editor dock panel with bulk vertex editing, linear interpolation, and QGIS expression calculations for X, Y, Z, and M coordinates.
+version=0.1.0
+author=Bas
+email=user@example.com
+about=Advanced Vertex Editor expands QGIS's vertex editing workflow with a multi-select companion dock panel. Inspect vertices across selected or picked features, bulk edit X/Y/Z/M coordinates (Set, Add, Multiply, Round, Clamp, Copy), linearly interpolate Z/M/X/Y values by distance or vertex index, evaluate full QGIS expressions using both feature attributes and vertex variables (@vertex_x, @vertex_y, @vertex_z, @vertex_m, @vertex_index, @distance_from_start, @total_length, etc.), preview changes before applying, and undo/redo entire batch operations in a single edit command.
+tracker=https://github.com/example/advanced-vertex-editor/issues
+repository=https://github.com/example/advanced-vertex-editor
+homepage=https://github.com/example/advanced-vertex-editor
+category=Vector
+tags=vertex,editor,bulk,calculator,z,m,elevation,measure,interpolation,geometry,digitizing
+icon=icon.svg
+experimental=False
+deprecated=False
+hasProcessingProvider=no

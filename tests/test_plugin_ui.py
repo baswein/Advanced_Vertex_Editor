@@ -1,0 +1,212 @@
+# -*- coding: utf-8 -*-
+"""UI smoke tests for AdvancedVertexEditorPlugin and VertexEditorDockWidget."""
+
+import os
+import sys
+import unittest
+
+from qgis.PyQt import QtCore, QtGui, QtWidgets
+from qgis.core import QgsFeature, QgsGeometry, QgsRectangle, QgsVectorLayer
+from qgis.gui import QgsMapCanvas
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(TESTS_DIR)
+for p in (TESTS_DIR, REPO_ROOT):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from _qgis_env import ensure_qgis  # noqa: E402
+from advanced_vertex_editor import classFactory  # noqa: E402
+from advanced_vertex_editor.vertex_model import VertexTableModel  # noqa: E402
+
+
+def setUpModule():
+    ensure_qgis()
+
+
+class _DummyIface:
+    currentLayerChanged = None
+
+    class _Signals(QtCore.QObject):
+        currentLayerChanged = QtCore.pyqtSignal(object)
+
+    def __init__(self):
+        self._signals = self._Signals()
+        self.currentLayerChanged = self._signals.currentLayerChanged
+        self._main_window = QtWidgets.QMainWindow()
+        self._canvas = QgsMapCanvas()
+        self._active_layer = None
+
+    def mainWindow(self):
+        return self._main_window
+
+    def mapCanvas(self):
+        return self._canvas
+
+    def activeLayer(self):
+        return self._active_layer
+
+    def addToolBarIcon(self, action):
+        pass
+
+    def removeToolBarIcon(self, action):
+        pass
+
+    def addPluginToVectorMenu(self, name, action):
+        pass
+
+    def removePluginVectorMenu(self, name, action):
+        pass
+
+    def addDockWidget(self, area, dock):
+        self._main_window.addDockWidget(area, dock)
+
+    def removeDockWidget(self, dock):
+        self._main_window.removeDockWidget(dock)
+
+
+class TestPluginUI(unittest.TestCase):
+    def test_plugin_lifecycle_preview_and_apply(self):
+        iface = _DummyIface()
+        plugin = classFactory(iface)
+        plugin.initGui()
+
+        layer = QgsVectorLayer("LineStringZ?crs=EPSG:3857&field=dz:double", "test_line", "memory")
+        f = QgsFeature(layer.fields())
+        f.setGeometry(QgsGeometry.fromWkt("LineString Z (0 0 10, 10 0 20, 20 0 30)"))
+        f.setAttributes([2.5])
+        layer.dataProvider().addFeatures([f])
+        layer.selectAll()
+        layer.startEditing()
+
+        dock = plugin.dock_widget
+        dock.show()
+        dock.set_active_layer(layer)
+
+        self.assertEqual(dock._model.rowCount(), 3)
+
+        # Select all rows and preview Quick Edit (+5 on Z)
+        dock.table.selectAll()
+        dock.combo_axis.setCurrentText("Z")
+        dock.tabs.setCurrentIndex(0)
+        dock.spin_q_val1.setValue(5.0)
+        idx_add = dock.combo_quick_op.findData("add")
+        dock.combo_quick_op.setCurrentIndex(idx_add)
+        dock._on_preview()
+        self.assertEqual(len(dock._preview_results), 3)
+
+        # Apply changes
+        dock._on_apply()
+        feat = next(layer.getFeatures())
+        self.assertEqual([v.z() for v in feat.geometry().vertices()], [15.0, 25.0, 35.0])
+
+        # Switch to Expression tab and evaluate field + vertex variable
+        dock.tabs.setCurrentIndex(2)
+        dock.expr_edit.setExpression('@vertex_z + "dz"')
+        dock.combo_target_rows.setCurrentIndex(1)  # All listed rows
+        dock._on_apply()
+        feat2 = next(layer.getFeatures())
+        self.assertEqual([v.z() for v in feat2.geometry().vertices()], [17.5, 27.5, 37.5])
+
+        # Invert selection & clear preview
+        dock._invert_selection()
+        dock._clear_preview()
+
+        # Map rectangle selection (selects vertex at (10, 0) -> row 1, then Shift+add (20, 0) -> row 2)
+        dock.select_vertices_in_map_rect(QgsRectangle(9, -1, 11, 1))
+        self.assertEqual(dock._selected_row_indices(), [1])
+        dock.select_vertices_in_map_rect(QgsRectangle(19, -1, 21, 1), add_mode=True)
+        self.assertEqual(dock._selected_row_indices(), [1, 2])
+
+        # Splitter / Hide Calc toggle expands table and restores cleanly
+        dock.resize(450, 700)
+        QtWidgets.QApplication.processEvents()
+        dock.btn_toggle_calc.setChecked(True)
+        QtWidgets.QApplication.processEvents()
+        self.assertEqual(dock.splitter.sizes()[1], 0)
+        dock.btn_toggle_calc.setChecked(False)
+        QtWidgets.QApplication.processEvents()
+        self.assertGreater(dock.splitter.sizes()[1], 0)
+
+        # Column visibility controls
+        dock._reset_default_columns()
+        self.assertTrue(dock.is_column_visible(VertexTableModel.COL_SLOPE_BEHIND))
+        self.assertTrue(dock.is_column_visible(VertexTableModel.COL_SLOPE_AHEAD))
+        dock.set_column_visible(VertexTableModel.COL_PART, False)
+        self.assertFalse(dock.is_column_visible(VertexTableModel.COL_PART))
+        dock._show_all_columns()
+        self.assertTrue(dock.is_column_visible(VertexTableModel.COL_PART))
+        dock._reset_default_columns()
+
+        # Inline Slope Ahead edit + Bulk Slope Behind (%) edit
+        dock.table.selectAll()
+        dock._set_target_axis_key("Z")
+        dock.tabs.setCurrentIndex(0)
+        dock.combo_quick_op.setCurrentIndex(dock.combo_quick_op.findData("set"))
+        dock.spin_q_val1.setValue(100.0)
+        dock._on_apply()
+
+        # Set Slope Behind (%) = 10% on rows 1 and 2 -> Z becomes [100, 101, 102]
+        dock._select_table_rows([1, 2])
+        dock._set_target_axis_key("SLOPE_BEHIND")
+        dock.spin_q_val1.setValue(10.0)
+        dock._on_apply()
+        feat3 = next(layer.getFeatures())
+        self.assertEqual([v.z() for v in feat3.geometry().vertices()], [100.0, 101.0, 102.0])
+
+        layer.rollBack()
+        plugin.unload()
+        iface._canvas.deleteLater()
+        iface._main_window.deleteLater()
+        QtWidgets.QApplication.processEvents()
+
+    def test_native_vertex_editor_selection_sync(self):
+        iface = _DummyIface()
+        # Create a mock native QGIS "Vertex Editor" dock widget before initializing plugin
+        native_dock = QtWidgets.QDockWidget("Vertex Editor", iface.mainWindow())
+        native_dock.setObjectName("VertexEditor")
+        native_table = QtWidgets.QTableView(native_dock)
+        native_model = QtGui.QStandardItemModel(3, 3, native_table)
+        native_model.setHorizontalHeaderLabels(["X", "Y", "Z"])
+        for r, (x, y, z) in enumerate([(0.0, 0.0, 10.0), (10.0, 0.0, 20.0), (20.0, 0.0, 30.0)]):
+            native_model.setItem(r, 0, QtGui.QStandardItem(str(x)))
+            native_model.setItem(r, 1, QtGui.QStandardItem(str(y)))
+            native_model.setItem(r, 2, QtGui.QStandardItem(str(z)))
+        native_table.setModel(native_model)
+        native_dock.setWidget(native_table)
+
+        plugin = classFactory(iface)
+        plugin.initGui()
+
+        layer = QgsVectorLayer("LineStringZ?crs=EPSG:3857", "sync_line", "memory")
+        f = QgsFeature(layer.fields())
+        f.setGeometry(QgsGeometry.fromWkt("LineString Z (0 0 10, 10 0 20, 20 0 30)"))
+        layer.dataProvider().addFeatures([f])
+
+        dock = plugin.dock_widget
+        dock.show()
+        # Note: intentionally NOT selecting features on the layer to test auto-loading
+        dock.set_active_layer(layer)
+        dock._attach_native_vertex_editor()
+        self.assertEqual(dock._model.rowCount(), 0)
+
+        # Simulate selecting rows 0 and 2 in QGIS's native Vertex Editor
+        sel = QtCore.QItemSelection()
+        sel.select(native_model.index(0, 0), native_model.index(0, 2))
+        sel.select(native_model.index(2, 0), native_model.index(2, 2))
+        native_table.selectionModel().select(
+            sel, QtCore.QItemSelectionModel.SelectionFlag.ClearAndSelect
+        )
+        QtWidgets.QApplication.processEvents()
+
+        self.assertEqual(dock._model.rowCount(), 3)
+        self.assertEqual(dock._selected_row_indices(), [0, 2])
+
+        plugin.unload()
+        iface._canvas.deleteLater()
+        iface._main_window.deleteLater()
+        QtWidgets.QApplication.processEvents()
+
+
+if __name__ == "__main__":
+    unittest.main()

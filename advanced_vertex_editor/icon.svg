@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="12" fill="url(#bg)"/>
+  <!-- Polyline segments -->
+  <polyline points="14,44 26,22 40,34 50,16"
+            fill="none" stroke="#e0f2fe" stroke-width="3.5"
+            stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Vertices -->
+  <rect x="10" y="40" width="8" height="8" rx="1.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="22" y="18" width="8" height="8" rx="1.5" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="36" y="30" width="8" height="8" rx="1.5" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5"/>
+  <rect x="46" y="12" width="8" height="8" rx="1.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <!-- Calculator / sigma badge -->
+  <circle cx="48" cy="48" r="12" fill="#f59e0b" stroke="#ffffff" stroke-width="2"/>
+  <text x="48" y="53" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="14" fill="#0f172a">fx</text>
+</svg>
