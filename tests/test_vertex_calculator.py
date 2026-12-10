@@ -342,6 +342,23 @@ class TestExpressionAndLayerApplication(unittest.TestCase):
         self.assertAlmostEqual(chained_all[2][1], 100.8)
         self.assertIsNone(chained_all[2][2])
 
+        # Chained bulk Slope Behind = 10.0% across all rows [0, 1, 2]:
+        # holds furthest vertex (row 2: Z=97.5) fixed and chains backward to row 0
+        # seg(1->2)=30 -> row 1 Z = 97.5 - 3.0 = 94.5; seg(0->1)=10 -> row 0 Z = 94.5 - 1.0 = 93.5
+        chained_behind = compute_chained_slope_updates(
+            recs3,
+            {
+                0: ("SLOPE_BEHIND", 10.0, None),
+                1: ("SLOPE_BEHIND", 10.0, None),
+                2: ("SLOPE_BEHIND", 10.0, None),
+            },
+            direction="behind",
+        )
+        self.assertNotIn(2, chained_behind)
+        self.assertAlmostEqual(chained_behind[1][1], 94.5)
+        self.assertAlmostEqual(chained_behind[0][1], 93.5)
+        self.assertIsNone(chained_behind[0][2])
+
         # Model setData accepts '2.5%' and emits slopeEditRequested
         model = VertexTableModel()
         model.set_records(recs3, editable=True)

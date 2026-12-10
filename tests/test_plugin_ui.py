@@ -155,13 +155,26 @@ class TestPluginUI(unittest.TestCase):
         dock.spin_q_val1.setValue(100.0)
         dock._on_apply()
 
-        # Set Slope Behind (%) = 10% on rows 1 and 2 -> Z becomes [100, 101, 102]
+        # Set Slope Behind (%) = 10% on rows 1 and 2 -> holds row 2 (100) fixed, chains back to [98, 99, 100]
         dock._select_table_rows([1, 2])
         dock._set_target_axis_key("SLOPE_BEHIND")
         dock.spin_q_val1.setValue(10.0)
         dock._on_apply()
         feat3 = next(layer.getFeatures())
-        self.assertEqual([v.z() for v in feat3.geometry().vertices()], [100.0, 101.0, 102.0])
+        self.assertEqual([v.z() for v in feat3.geometry().vertices()], [98.0, 99.0, 100.0])
+
+        # Set Slope Ahead (%) = 10% on all rows -> holds row 0 (98) fixed, chains forward to [98, 99, 100]
+        # Reset Z=100 first, then apply +10% Slope Ahead -> [100, 101, 102]
+        dock.table.selectAll()
+        dock._set_target_axis_key("Z")
+        dock.spin_q_val1.setValue(100.0)
+        dock._on_apply()
+        dock.table.selectAll()
+        dock._set_target_axis_key("SLOPE_AHEAD")
+        dock.spin_q_val1.setValue(10.0)
+        dock._on_apply()
+        feat4 = next(layer.getFeatures())
+        self.assertEqual([v.z() for v in feat4.geometry().vertices()], [100.0, 101.0, 102.0])
 
         layer.rollBack()
         plugin.unload()

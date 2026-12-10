@@ -621,32 +621,39 @@ def compute_chained_slope_updates(
 ) -> Dict[int, Tuple[str, Optional[float], Optional[str]]]:
     """Convert per-row slope (%) results into chained vertex Z updates.
 
-    - direction == 'behind': holds previous vertex fixed and updates current vertex Z.
-    - direction == 'ahead': holds current vertex fixed and updates next vertex Z.
+    - direction == 'ahead': processes rows ascending from first to furthest,
+      holds current vertex fixed, and updates next_row (Z[next] = Z[cur] + slope/100 * seg).
+    - direction == 'behind': processes rows descending from furthest to first,
+      holds current vertex fixed, and updates prev_row (Z[prev] = Z[cur] - slope/100 * seg).
     """
     direction = direction.lower()
+    if direction not in ("ahead", "behind"):
+        raise ValueError(f"Invalid slope direction: {direction}")
+
     z_updates: Dict[int, Tuple[str, Optional[float], Optional[str]]] = {}
     running_z: Dict[int, float] = {}
 
-    for row in sorted(slope_results.keys()):
+    row_order = sorted(slope_results.keys(), reverse=(direction == "behind"))
+    for row in row_order:
         _, slope_pct, err = slope_results[row]
         rec = records[row]
         if err is not None or slope_pct is None:
-            z_updates[row] = ("Z", None, err or "Invalid slope")
+            if row not in z_updates:
+                z_updates[row] = ("Z", None, err or "Invalid slope")
             continue
 
         if direction == "behind":
-            anchor_row = rec.prev_row
-            target_row = row
+            anchor_row = row
+            target_row = rec.prev_row
             seg_len = rec.segment_length_prev
             missing_msg = "No previous vertex in this part/ring"
-        elif direction == "ahead":
+            sign = -1.0
+        else:
             anchor_row = row
             target_row = rec.next_row
             seg_len = rec.segment_length_next
             missing_msg = "No next vertex in this part/ring"
-        else:
-            raise ValueError(f"Invalid slope direction: {direction}")
+            sign = 1.0
 
         if anchor_row is None or target_row is None:
             if row not in z_updates:
@@ -659,7 +666,7 @@ def compute_chained_slope_updates(
 
         anchor_rec = records[anchor_row]
         anchor_z = running_z.get(anchor_row, 0.0 if anchor_rec.z is None else anchor_rec.z)
-        new_z = anchor_z + (float(slope_pct) / 100.0) * seg_len
+        new_z = anchor_z + sign * (float(slope_pct) / 100.0) * seg_len
         if math.isnan(new_z) or math.isinf(new_z):
             z_updates[target_row] = ("Z", None, "Resulting Z is NaN or infinite")
             continue
@@ -676,23 +683,40 @@ def apply_slope_edit(
     direction: str,
     slope_pct: float,
 ) -> Tuple[bool, str, int]:
-    """Apply a single inline Slope Behind (%) or Slope Ahead (%) edit to the layer."""
+    """Apply a single inline Slope Behind (%) or Slope Ahead (%) edit to the layer.
+
+    - 'behind': holds previous vertex fixed and updates current vertex Z.
+    - 'ahead': holds current vertex fixed and updates next vertex Z.
+    """
     if not (0 <= row < len(records)):
         return False, "Invalid vertex row.", 0
 
-    z_plan = compute_chained_slope_updates(
-        records=records,
-        slope_results={row: ("SLOPE", float(slope_pct), None)},
-        direction=direction,
-    )
-    if not z_plan:
-        return False, "No vertex update produced.", 0
+    direction = direction.lower()
+    rec = records[row]
+    if direction == "behind":
+        anchor_row = rec.prev_row
+        target_row = row
+        seg_len = rec.segment_length_prev
+        missing_msg = "No previous vertex in this part/ring."
+    elif direction == "ahead":
+        anchor_row = row
+        target_row = rec.next_row
+        seg_len = rec.segment_length_next
+        missing_msg = "No next vertex in this part/ring."
+    else:
+        return False, f"Invalid slope direction: {direction}", 0
 
-    target_row, (_, new_z, err) = next(iter(z_plan.items()))
-    if err or new_z is None:
-        return False, err or "Could not compute slope update.", 0
+    if anchor_row is None or target_row is None:
+        return False, missing_msg, 0
+    if seg_len <= 1e-12:
+        return False, "Zero horizontal segment length.", 0
 
-    label = "Slope Behind" if direction.lower() == "behind" else "Slope Ahead"
+    anchor_z = 0.0 if records[anchor_row].z is None else records[anchor_row].z
+    new_z = anchor_z + (float(slope_pct) / 100.0) * seg_len
+    if math.isnan(new_z) or math.isinf(new_z):
+        return False, "Resulting Z is NaN or infinite.", 0
+
+    label = "Slope Behind" if direction == "behind" else "Slope Ahead"
     return apply_axis_updates(
         layer=layer,
         records=records,
