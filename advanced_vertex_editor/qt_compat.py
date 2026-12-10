@@ -60,6 +60,7 @@ MOD_SHIFT = qt_enum(Qt, "KeyboardModifier", "ShiftModifier")
 MOD_CTRL = qt_enum(Qt, "KeyboardModifier", "ControlModifier")
 PEN_DASH = qt_enum(Qt, "PenStyle", "DashLine")
 LEFT_BUTTON = qt_enum(Qt, "MouseButton", "LeftButton")
+RIGHT_BUTTON = qt_enum(Qt, "MouseButton", "RightButton")
 EVENT_MOUSE_RELEASE = qt_enum(QtCore.QEvent, "Type", "MouseButtonRelease")
 TOOLBUTTON_INSTANT_POPUP = qt_enum(
     QtWidgets.QToolButton, "ToolButtonPopupMode", "InstantPopup"

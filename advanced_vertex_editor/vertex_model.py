@@ -133,15 +133,8 @@ def extract_vertices_from_features(
                         if not include_closing_polygon_vertex:
                             limit = raw_count - 1
 
-                # Compute planar cumulative distances along raw vertices
-                raw_cum_dists = [0.0] * raw_count
-                seg_lengths = [0.0] * max(0, raw_count - 1)
-                for i in range(raw_count - 1):
-                    dx = pts[i + 1].x() - pts[i].x()
-                    dy = pts[i + 1].y() - pts[i].y()
-                    seg = math.hypot(dx, dy)
-                    seg_lengths[i] = seg
-                    raw_cum_dists[i + 1] = raw_cum_dists[i] + seg
+                # Compute 2D planar cumulative distances along raw vertices (arc-aware for curves)
+                raw_cum_dists, seg_lengths = _compute_ring_2d_distances(ag, p, r, pts)
 
                 total_ring_length = raw_cum_dists[-1]
                 span_for_progress = raw_cum_dists[limit - 1] if limit > 1 else 0.0
@@ -217,6 +210,54 @@ def extract_vertices_from_features(
                             rec.slope_ahead = ((z_next - rec.z) / rec.segment_length_next) * 100.0
 
     return records, feature_map
+
+
+def _compute_ring_2d_distances(ag, part_idx: int, ring_idx: int, pts) -> Tuple[List[float], List[float]]:
+    """Compute cumulative 2D distances and per-segment 2D lengths for a ring/part.
+
+    Uses 2D arc lengths via QgsCurve.distanceBetweenVertices when curved segments
+    are present, falling back to straight Euclidean chord lengths otherwise.
+    """
+    raw_count = len(pts)
+    raw_cum_dists = [0.0] * raw_count
+    seg_lengths = [0.0] * max(0, raw_count - 1)
+    if raw_count <= 1:
+        return raw_cum_dists, seg_lengths
+
+    if hasattr(ag, "hasCurvedSegments") and ag.hasCurvedSegments():
+        part_geom = ag.geometryN(part_idx) if hasattr(ag, "geometryN") else ag
+        if hasattr(part_geom, "exteriorRing"):
+            ring_geom = (
+                part_geom.exteriorRing()
+                if ring_idx == 0
+                else part_geom.interiorRing(ring_idx - 1)
+            )
+        else:
+            ring_geom = part_geom
+
+        if (
+            ring_geom is not None
+            and hasattr(ring_geom, "distanceBetweenVertices")
+            and ring_geom.vertexCount(0, 0) == raw_count
+        ):
+            ring_2d = ring_geom.clone()
+            ring_2d.dropZValue()
+            ring_2d.dropMValue()
+            for i in range(raw_count - 1):
+                seg = float(ring_2d.distanceBetweenVertices(_vid(0, 0, i), _vid(0, 0, i + 1)))
+                if math.isnan(seg) or seg < 0.0:
+                    seg = math.hypot(pts[i + 1].x() - pts[i].x(), pts[i + 1].y() - pts[i].y())
+                seg_lengths[i] = seg
+                raw_cum_dists[i + 1] = raw_cum_dists[i] + seg
+            return raw_cum_dists, seg_lengths
+
+    for i in range(raw_count - 1):
+        dx = pts[i + 1].x() - pts[i].x()
+        dy = pts[i + 1].y() - pts[i].y()
+        seg = math.hypot(dx, dy)
+        seg_lengths[i] = seg
+        raw_cum_dists[i + 1] = raw_cum_dists[i] + seg
+    return raw_cum_dists, seg_lengths
 
 
 def _vid(part: int, ring: int, vertex: int):

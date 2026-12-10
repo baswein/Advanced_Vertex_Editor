@@ -649,10 +649,12 @@ def compute_chained_slope_updates(
             raise ValueError(f"Invalid slope direction: {direction}")
 
         if anchor_row is None or target_row is None:
-            z_updates[row] = ("Z", None, missing_msg)
+            if row not in z_updates:
+                z_updates[row] = ("Z", None, missing_msg)
             continue
         if seg_len <= 1e-12:
-            z_updates[row] = ("Z", None, "Zero horizontal segment length")
+            if row not in z_updates:
+                z_updates[row] = ("Z", None, "Zero horizontal segment length")
             continue
 
         anchor_rec = records[anchor_row]

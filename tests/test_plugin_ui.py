@@ -6,7 +6,7 @@ import sys
 import unittest
 
 from qgis.PyQt import QtCore, QtGui, QtWidgets
-from qgis.core import QgsFeature, QgsGeometry, QgsRectangle, QgsVectorLayer
+from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsRectangle, QgsVectorLayer
 from qgis.gui import QgsMapCanvas
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -83,6 +83,15 @@ class TestPluginUI(unittest.TestCase):
         dock.show()
         dock.set_active_layer(layer)
 
+        # Default scope is Right-Clicked / Picked Feature with right-click hint visible
+        self.assertEqual(dock.combo_scope.currentData(), dock.SCOPE_PICKED)
+        self.assertEqual(dock.table_stack.currentIndex(), 0)
+        self.assertIn("Right-click", dock.lbl_empty_hint.text())
+
+        # Switching to Selected Features loads the selected feature's vertices
+        idx_sel = dock.combo_scope.findData(dock.SCOPE_SELECTED)
+        dock.combo_scope.setCurrentIndex(idx_sel)
+        self.assertEqual(dock.table_stack.currentIndex(), 1)
         self.assertEqual(dock._model.rowCount(), 3)
 
         # Select all rows and preview Quick Edit (+5 on Z)
@@ -190,6 +199,12 @@ class TestPluginUI(unittest.TestCase):
         dock._attach_native_vertex_editor()
         self.assertEqual(dock._model.rowCount(), 0)
 
+        # Simulate native Vertex Editor model reset (right-click feature, 0 rows selected yet)
+        native_model.layoutChanged.emit()
+        QtWidgets.QApplication.processEvents()
+        self.assertEqual(dock._model.rowCount(), 3)
+        self.assertEqual(dock.table_stack.currentIndex(), 1)
+
         # Simulate selecting rows 0 and 2 in QGIS's native Vertex Editor
         sel = QtCore.QItemSelection()
         sel.select(native_model.index(0, 0), native_model.index(0, 2))
@@ -201,6 +216,38 @@ class TestPluginUI(unittest.TestCase):
 
         self.assertEqual(dock._model.rowCount(), 3)
         self.assertEqual(dock._selected_row_indices(), [0, 2])
+
+        plugin.unload()
+        iface._canvas.deleteLater()
+        iface._main_window.deleteLater()
+        QtWidgets.QApplication.processEvents()
+
+    def test_pick_feature_prefers_exact_intersecting_geometry(self):
+        iface = _DummyIface()
+        plugin = classFactory(iface)
+        plugin.initGui()
+
+        layer = QgsVectorLayer("LineStringZ?crs=EPSG:3857", "overlap_bbox", "memory")
+        f1 = QgsFeature(layer.fields())
+        f1.setGeometry(QgsGeometry.fromWkt("LineString Z (0 0 1, 100 100 2)"))
+        f2 = QgsFeature(layer.fields())
+        f2.setGeometry(QgsGeometry.fromWkt("LineString Z (0 100 10, 10 100 20)"))
+        layer.dataProvider().addFeatures([f1, f2])
+        feats = list(layer.getFeatures())
+        fid2 = feats[1].id()
+
+        dock = plugin.dock_widget
+        dock.show()
+        iface._canvas.resize(400, 400)
+        iface._canvas.setExtent(QgsRectangle(-10, -10, 110, 110))
+        dock.set_active_layer(layer)
+
+        # (5, 100) lies inside f1's bounding box [0..100, 0..100], but directly on f2
+        ok = dock._pick_feature_at_map_point(QgsPointXY(5.0, 100.0))
+        self.assertTrue(ok)
+        self.assertEqual(dock._picked_fid, fid2)
+        self.assertEqual(dock._model.rowCount(), 2)
+        self.assertEqual([r.z for r in dock._model.records()], [10.0, 20.0])
 
         plugin.unload()
         iface._canvas.deleteLater()

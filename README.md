@@ -1,2 +1,41 @@
-# Advanced_Vertex_Editor
-A QGIS Plugin to batch edit vertex values using expressions
+# Advanced Vertex Editor
+
+A QGIS plugin that adds a companion dock panel to bulk edit vertex coordinates (`X`, `Y`, `Z`, `M`), edit Civil 3D–style segment slopes, and run QGIS expressions across multiple vertices at once.
+
+Compatible with **QGIS 3.28+ (Qt5)** and **QGIS 4.x (Qt6)**.
+
+## Features
+
+- **Right-Click & Companion Dock Panel**: Follows QGIS's Vertex Editor right-click workflow—right-click a feature on the map with QGIS's Vertex Tool (or use the **Pick** button) to load its vertices (`FID`, `Part`, `Ring`, `Vertex`, `X`, `Y`, `Z`, `M`, `Slope Behind (%)`, `Slope Ahead (%)`, `Distance`), or switch scope to **Selected Features** / **All Features**. Includes a resizable splitter layout and collapsible calculator pane.
+- **Customizable Columns (`Columns ▾` & Header Context Menu)**: Toggle any column on/off, show all columns, or reset defaults (persisted via `QSettings`).
+- **Civil 3D–Style Editable Slopes**: View and inline-edit `Slope Behind (%)` (holds previous vertex fixed and updates current vertex `Z`) and `Slope Ahead (%)` (holds current vertex fixed and updates next vertex `Z`), or bulk-chain slopes across multiple selected vertices via the **Target** selector.
+- **Quick Bulk Edit**: `Set (=)`, `Add / Offset (+)`, `Multiply (*)`, `Round`, `Clamp (min / max)`, and `Copy from axis` on `X`, `Y`, `Z`, or `M`.
+- **Linear Interpolation**: Interpolate `Z`, `M`, `X`, or `Y` by **distance along geometry** or **vertex index**, using explicit Start/End values or the first/last selected vertex values (optionally per feature/part/ring).
+- **QGIS Expression Calculator**: Full `QgsExpression` / `QgsExpressionContext` integration (`QgsExpressionLineEdit` + Expression Builder) exposing `@vertex_x`, `@vertex_y`, `@vertex_z`, `@vertex_m`, `@vertex_index`, `@vertex_num`, `@global_vertex_index`, `@selection_index`, `@selection_count`, `@part_index`, `@ring_index`, `@vertex_count`, `@distance_from_start`, `@total_length`, `@segment_length_prev`, `@segment_length_next`, `@slope_behind`, `@slope_ahead`, and `@progress`, alongside all layer fields.
+- **Canvas Synchronization**: Highlights selected vertex rows on the map canvas (with on-the-fly CRS transformation), syncs selections from QGIS's native Vertex Editor (`Sync`), includes a map box/click vertex selection tool (`Map Sel`), and supports **Zoom to Selected** plus inline cell double-click editing.
+- **Single-Step Undo & Geometry Tools**: Wraps bulk edits in `beginEditCommand` / `endEditCommand` (auto-promoting 2D geometries when writing `Z`/`M`), plus midpoint insertion, vertex deletion, and ring/part order reversal.
+
+## Installation
+
+- **From ZIP**: In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP** and select `advanced_vertex_editor.zip`.
+- **From source (macOS)**:
+  ```bash
+  make deploy4   # QGIS 4.x
+  # or
+  make deploy    # QGIS 3.x
+  ```
+  Then enable **Advanced Vertex Editor** in **Plugins → Manage and Install Plugins**.
+
+## Development & Testing
+
+Run the unit and UI smoke tests using QGIS's Python:
+
+```bash
+make test
+```
+
+Build the distributable plugin archive:
+
+```bash
+make package
+```

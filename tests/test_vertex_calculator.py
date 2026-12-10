@@ -328,14 +328,19 @@ class TestExpressionAndLayerApplication(unittest.TestCase):
         self.assertAlmostEqual(recs3[2].z, 97.5)
         self.assertAlmostEqual(recs3[2].slope_behind, -10.0)
 
-        # Chained bulk Slope Ahead = 2.0% across rows [0, 1]
-        chained = compute_chained_slope_updates(
+        # Chained bulk Slope Ahead = 2.0% across all rows [0, 1, 2] (including final vertex)
+        chained_all = compute_chained_slope_updates(
             recs3,
-            {0: ("SLOPE_AHEAD", 2.0, None), 1: ("SLOPE_AHEAD", 2.0, None)},
+            {
+                0: ("SLOPE_AHEAD", 2.0, None),
+                1: ("SLOPE_AHEAD", 2.0, None),
+                2: ("SLOPE_AHEAD", 2.0, None),
+            },
             direction="ahead",
         )
-        self.assertAlmostEqual(chained[1][1], 100.2)
-        self.assertAlmostEqual(chained[2][1], 100.8)
+        self.assertAlmostEqual(chained_all[1][1], 100.2)
+        self.assertAlmostEqual(chained_all[2][1], 100.8)
+        self.assertIsNone(chained_all[2][2])
 
         # Model setData accepts '2.5%' and emits slopeEditRequested
         model = VertexTableModel()
@@ -345,6 +350,59 @@ class TestExpressionAndLayerApplication(unittest.TestCase):
         self.assertTrue(model.setData(model.index(0, VertexTableModel.COL_SLOPE_AHEAD), "2.5%"))
         self.assertEqual(captured, [(0, "ahead", 2.5)])
         layer.rollBack()
+
+    def test_curved_geometries_arc_distance_and_slopes(self):
+        # CircularString Z: semicircle of radius 10 from (-10, 0, 0) through (0, 10, 5) to (10, 0, 10)
+        # Half-arc 2D length = 5 * pi, full arc = 10 * pi
+        half_arc = 5.0 * math.pi
+        full_arc = 10.0 * math.pi
+        cs_layer = QgsVectorLayer("CircularStringZ?crs=EPSG:3857", "arc", "memory")
+        f_cs = QgsFeature(cs_layer.fields())
+        f_cs.setGeometry(QgsGeometry.fromWkt("CircularString Z (-10 0 0, 0 10 5, 10 0 10)"))
+        cs_layer.dataProvider().addFeatures([f_cs])
+
+        recs, _ = extract_vertices_from_features(cs_layer.getFeatures())
+        self.assertEqual(len(recs), 3)
+        self.assertAlmostEqual(recs[0].distance_from_start, 0.0, places=5)
+        self.assertAlmostEqual(recs[1].distance_from_start, half_arc, places=5)
+        self.assertAlmostEqual(recs[2].distance_from_start, full_arc, places=5)
+        self.assertAlmostEqual(recs[0].total_length, full_arc, places=5)
+        self.assertAlmostEqual(recs[0].segment_length_next, half_arc, places=5)
+        self.assertAlmostEqual(recs[1].segment_length_prev, half_arc, places=5)
+        self.assertAlmostEqual(recs[1].slope_behind, (5.0 / half_arc) * 100.0, places=5)
+        self.assertAlmostEqual(recs[0].slope_ahead, (5.0 / half_arc) * 100.0, places=5)
+
+        # Chained Slope Ahead = 10% along the semicircle uses 2D arc lengths
+        chained = compute_chained_slope_updates(
+            recs,
+            {
+                0: ("SLOPE_AHEAD", 10.0, None),
+                1: ("SLOPE_AHEAD", 10.0, None),
+                2: ("SLOPE_AHEAD", 10.0, None),
+            },
+            direction="ahead",
+        )
+        self.assertAlmostEqual(chained[1][1], 0.10 * half_arc, places=5)
+        self.assertAlmostEqual(chained[2][1], 0.10 * full_arc, places=5)
+
+        # CurvePolygon Z: 20m straight chord (-10,0)->(10,0), then 10*pi upper semicircle back to (-10,0)
+        cp_layer = QgsVectorLayer("CurvePolygonZ?crs=EPSG:3857", "curve_poly", "memory")
+        f_cp = QgsFeature(cp_layer.fields())
+        f_cp.setGeometry(
+            QgsGeometry.fromWkt(
+                "CurvePolygon Z (CompoundCurve Z ((-10 0 0, 10 0 0), CircularString Z (10 0 0, 0 10 5, -10 0 0)))"
+            )
+        )
+        cp_layer.dataProvider().addFeatures([f_cp])
+
+        precs, _ = extract_vertices_from_features(cp_layer.getFeatures())
+        self.assertEqual(len(precs), 3)
+        self.assertAlmostEqual(precs[0].segment_length_next, 20.0, places=5)
+        self.assertAlmostEqual(precs[1].segment_length_next, half_arc, places=5)
+        self.assertAlmostEqual(precs[2].segment_length_next, half_arc, places=5)
+        self.assertAlmostEqual(precs[0].segment_length_prev, half_arc, places=5)
+        self.assertAlmostEqual(precs[2].slope_ahead, (-5.0 / half_arc) * 100.0, places=5)
+        self.assertAlmostEqual(precs[0].slope_behind, (-5.0 / half_arc) * 100.0, places=5)
 
 
 if __name__ == "__main__":
