@@ -267,6 +267,98 @@ class TestPluginUI(unittest.TestCase):
         iface._main_window.deleteLater()
         QtWidgets.QApplication.processEvents()
 
+    def test_translation_loading_and_ui_strings(self):
+        import tempfile
+        from advanced_vertex_editor.qt_compat import ORIENT_HORIZONTAL
+        from advanced_vertex_editor.vertex_calculator import apply_axis_updates
+        from scripts.compile_qm import compile_ts_to_qm
+
+        i18n_dir = os.path.join(REPO_ROOT, "advanced_vertex_editor", "i18n")
+        os.makedirs(i18n_dir, exist_ok=True)
+        qm_path = os.path.join(i18n_dir, "advanced_vertex_editor_zz_ZZ.qm")
+
+        ts_xml = """<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="zz_ZZ">
+<context>
+    <name>AdvancedVertexEditorPlugin</name>
+    <message>
+        <source>Advanced Vertex Editor</source>
+        <translation>Editor de Vertices Test</translation>
+    </message>
+</context>
+<context>
+    <name>VertexEditorDockWidget</name>
+    <message>
+        <source>Advanced Vertex Editor</source>
+        <translation>Panel de Vertices Test</translation>
+    </message>
+    <message>
+        <source>Apply Changes</source>
+        <translation>Aplicar Cambios Test</translation>
+    </message>
+</context>
+<context>
+    <name>VertexTableModel</name>
+    <message>
+        <source>Slope Ahead (%)</source>
+        <translation>Pendiente Adelante (%)</translation>
+    </message>
+</context>
+<context>
+    <name>VertexCalculator</name>
+    <message>
+        <source>No valid active vector layer.</source>
+        <translation>Sin capa vectorial activa.</translation>
+    </message>
+</context>
+</TS>
+"""
+        settings = QtCore.QSettings()
+        had_prev = settings.contains("locale/userLocale")
+        prev_locale = settings.value("locale/userLocale")
+        tmp_ts = None
+        plugin = None
+        iface = None
+        try:
+            with tempfile.NamedTemporaryFile("w", suffix=".ts", encoding="utf-8", delete=False) as tf:
+                tf.write(ts_xml)
+                tmp_ts = tf.name
+            compile_ts_to_qm(tmp_ts, qm_path)
+
+            settings.setValue("locale/userLocale", "zz_ZZ")
+            iface = _DummyIface()
+            plugin = classFactory(iface)
+            plugin.initGui()
+
+            self.assertEqual(plugin.action.text(), "Editor de Vertices Test")
+            self.assertEqual(plugin.dock_widget.windowTitle(), "Panel de Vertices Test")
+            self.assertEqual(plugin.dock_widget.btn_apply.text(), "Aplicar Cambios Test")
+            self.assertEqual(
+                plugin.dock_widget._model.headerData(
+                    VertexTableModel.COL_SLOPE_AHEAD, ORIENT_HORIZONTAL
+                ),
+                "Pendiente Adelante (%)",
+            )
+            ok, msg, _ = apply_axis_updates(None, [], {}, "Z")
+            self.assertFalse(ok)
+            self.assertEqual(msg, "Sin capa vectorial activa.")
+        finally:
+            if plugin is not None:
+                plugin.unload()
+            if iface is not None:
+                iface._canvas.deleteLater()
+                iface._main_window.deleteLater()
+                QtWidgets.QApplication.processEvents()
+            if tmp_ts and os.path.exists(tmp_ts):
+                os.unlink(tmp_ts)
+            if os.path.exists(qm_path):
+                os.unlink(qm_path)
+            if had_prev:
+                settings.setValue("locale/userLocale", prev_locale)
+            else:
+                settings.remove("locale/userLocale")
+
 
 if __name__ == "__main__":
     unittest.main()

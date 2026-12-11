@@ -26,6 +26,22 @@ Compatible with **QGIS 3.28+ (Qt5)** and **QGIS 4.x (Qt6)**.
   ```
   Then enable **Advanced Vertex Editor** in **Plugins → Manage and Install Plugins**.
 
+## Translations (i18n)
+
+All UI labels, tooltips, table headers, and calculator status/error messages are wrapped for Qt translation (`QTranslator`), loading `advanced_vertex_editor/i18n/advanced_vertex_editor_<locale>.qm` (or `<lang>.qm`) automatically based on QGIS's `locale/userLocale` setting.
+
+To add or update a translation:
+
+1. Refresh the `.ts` template (and any existing `advanced_vertex_editor_*.ts` files):
+   ```bash
+   make i18n-extract
+   ```
+2. Copy `advanced_vertex_editor/i18n/advanced_vertex_editor.ts` to `advanced_vertex_editor/i18n/advanced_vertex_editor_<lang>.ts` (for example `es`, `fr`, `de`) and fill in the `<translation>` tags (using Qt Linguist or a text editor).
+3. Compile `.ts` files into `.qm` binaries (automatically included by `make package`):
+   ```bash
+   make i18n-compile
+   ```
+
 ## Development & Testing
 
 Run the unit and UI smoke tests using QGIS's Python:

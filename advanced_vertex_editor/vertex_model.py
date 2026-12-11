@@ -395,10 +395,30 @@ class VertexTableModel(QtCore.QAbstractTableModel):
             return 0
         return len(self.HEADERS)
 
+    @classmethod
+    def header_titles(cls) -> List[str]:
+        """Return translated column header titles."""
+        return [
+            QtCore.QCoreApplication.translate("VertexTableModel", "FID"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Part"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Ring"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Vertex"),
+            "X",
+            "Y",
+            "Z",
+            "M",
+            QtCore.QCoreApplication.translate("VertexTableModel", "Slope Behind (%)"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Slope Ahead (%)"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Distance"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Preview"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Delta"),
+        ]
+
     def headerData(self, section: int, orientation, role=ROLE_DISPLAY):
         if role == ROLE_DISPLAY and orientation == ORIENT_HORIZONTAL:
-            if 0 <= section < len(self.HEADERS):
-                return self.HEADERS[section]
+            titles = self.header_titles()
+            if 0 <= section < len(titles):
+                return titles[section]
         return None
 
     def flags(self, index: QtCore.QModelIndex):
@@ -468,19 +488,25 @@ class VertexTableModel(QtCore.QAbstractTableModel):
                 return rec.preview_error
             if rec.preview_value is not None and rec.preview_axis:
                 old_val = rec.get_axis(rec.preview_axis)
-                return f"Preview {rec.preview_axis}: {self._fmt(old_val)} -> {self._fmt(rec.preview_value)}"
+                return self.tr("Preview {0}: {1} -> {2}").format(
+                    rec.preview_axis, self._fmt(old_val), self._fmt(rec.preview_value)
+                )
             if col == self.COL_SLOPE_BEHIND:
                 if rec.prev_row is None:
-                    return "No previous vertex in this part/ring"
+                    return self.tr("No previous vertex in this part/ring")
                 if rec.segment_length_prev <= 1e-12:
-                    return "Zero horizontal distance from previous vertex"
-                return "Slope from previous vertex (%). Editing holds previous vertex fixed and updates this vertex's Z."
+                    return self.tr("Zero horizontal distance from previous vertex")
+                return self.tr(
+                    "Slope from previous vertex (%). Editing holds previous vertex fixed and updates this vertex's Z."
+                )
             if col == self.COL_SLOPE_AHEAD:
                 if rec.next_row is None:
-                    return "No next vertex in this part/ring"
+                    return self.tr("No next vertex in this part/ring")
                 if rec.segment_length_next <= 1e-12:
-                    return "Zero horizontal distance to next vertex"
-                return "Slope toward next vertex (%). Editing holds this vertex fixed and updates next vertex's Z."
+                    return self.tr("Zero horizontal distance to next vertex")
+                return self.tr(
+                    "Slope toward next vertex (%). Editing holds this vertex fixed and updates next vertex's Z."
+                )
             return None
 
         if role in (ROLE_DISPLAY, ROLE_EDIT):
@@ -516,7 +542,7 @@ class VertexTableModel(QtCore.QAbstractTableModel):
                 return f"{rec.distance_from_start:.3f}" if role == ROLE_DISPLAY else rec.distance_from_start
             if col == self.COL_PREVIEW:
                 if rec.preview_error:
-                    return "ERR"
+                    return self.tr("ERR")
                 if rec.preview_value is not None and rec.preview_axis:
                     return f"{rec.preview_axis}: {self._fmt(rec.preview_value)}"
                 return ""

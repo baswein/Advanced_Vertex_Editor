@@ -3,7 +3,7 @@
 
 import os
 
-from qgis.PyQt import QtGui
+from qgis.PyQt import QtCore, QtGui
 
 from .qt_compat import DOCK_RIGHT, QAction
 from .vertex_editor_dock import VertexEditorDockWidget
@@ -12,27 +12,55 @@ from .vertex_editor_dock import VertexEditorDockWidget
 class AdvancedVertexEditorPlugin:
     """QGIS plugin providing a companion Vertex Editor with bulk edit & field calculations."""
 
-    MENU_NAME = "&Advanced Vertex Editor"
-
     def __init__(self, iface):
         self.iface = iface
         self.plugin_dir = os.path.dirname(__file__)
+        self.translator = None
+        self._install_translator()
         self.action = None
         self.dock_widget = None
+
+    def tr(self, message: str) -> str:
+        """Translate a string using Qt's translation system."""
+        return QtCore.QCoreApplication.translate("AdvancedVertexEditorPlugin", message)
+
+    def _install_translator(self):
+        locale = QtCore.QSettings().value("locale/userLocale", "")
+        if not locale:
+            locale = QtCore.QLocale.system().name()
+        locale_str = str(locale).strip()
+        lang_code = locale_str.split("_")[0] if locale_str else ""
+        i18n_dir = os.path.join(self.plugin_dir, "i18n")
+
+        candidates = []
+        for c in (locale_str, lang_code):
+            if c and c not in candidates:
+                candidates.append(c)
+
+        for candidate in candidates:
+            qm_path = os.path.join(i18n_dir, f"advanced_vertex_editor_{candidate}.qm")
+            if os.path.exists(qm_path):
+                translator = QtCore.QTranslator()
+                if translator.load(qm_path):
+                    QtCore.QCoreApplication.installTranslator(translator)
+                    self.translator = translator
+                    break
 
     def initGui(self):
         icon_path = os.path.join(self.plugin_dir, "icon.svg")
         icon = QtGui.QIcon(icon_path)
 
-        self.action = QAction(icon, "Advanced Vertex Editor", self.iface.mainWindow())
+        title = self.tr("Advanced Vertex Editor")
+        self._menu_name = self.tr("&Advanced Vertex Editor")
+        self.action = QAction(icon, title, self.iface.mainWindow())
         self.action.setCheckable(True)
         self.action.setToolTip(
-            "Open Advanced Vertex Editor panel for bulk vertex editing and field calculations"
+            self.tr("Open Advanced Vertex Editor panel for bulk vertex editing and field calculations")
         )
         self.action.toggled.connect(self._on_action_toggled)
 
         self.iface.addToolBarIcon(self.action)
-        self.iface.addPluginToVectorMenu(self.MENU_NAME, self.action)
+        self.iface.addPluginToVectorMenu(self._menu_name, self.action)
 
         self.dock_widget = VertexEditorDockWidget(self.iface, self.iface.mainWindow())
         self.dock_widget.visibilityChanged.connect(self._on_dock_visibility_changed)
@@ -47,10 +75,15 @@ class AdvancedVertexEditorPlugin:
             self.dock_widget = None
 
         if self.action is not None:
-            self.iface.removePluginVectorMenu(self.MENU_NAME, self.action)
+            menu_name = getattr(self, "_menu_name", self.tr("&Advanced Vertex Editor"))
+            self.iface.removePluginVectorMenu(menu_name, self.action)
             self.iface.removeToolBarIcon(self.action)
             self.action.deleteLater()
             self.action = None
+
+        if self.translator is not None:
+            QtCore.QCoreApplication.removeTranslator(self.translator)
+            self.translator = None
 
     def _on_action_toggled(self, checked: bool):
         if self.dock_widget is not None:
