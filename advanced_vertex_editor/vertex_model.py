@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 from qgis.PyQt import QtCore, QtGui
-from qgis.core import QgsGeometry, QgsWkbTypes
+from qgis.core import QgsGeometry, QgsGeometryUtils, QgsVertexId, QgsWkbTypes
 
 from .qt_compat import (
     ALIGN_CENTER,
@@ -26,6 +26,7 @@ from .qt_compat import (
 )
 
 POLYGON_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PolygonGeometry")
+CURVE_VERTEX = int(qt_enum(QgsVertexId, "VertexType", "CurveVertex"))
 
 
 @dataclass
@@ -54,12 +55,14 @@ class VertexRecord:
     next_row: Optional[int] = None
     slope_behind: Optional[float] = None
     slope_ahead: Optional[float] = None
+    is_curve_vertex: bool = False
+    radius: Optional[float] = None
     preview_value: Optional[float] = None
     preview_axis: Optional[str] = None
     preview_error: Optional[str] = None
 
     def get_axis(self, axis: str) -> Optional[float]:
-        """Return the coordinate or slope value for 'X', 'Y', 'Z', 'M', 'SLOPE_BEHIND', or 'SLOPE_AHEAD'."""
+        """Return the coordinate, slope, or radius value for a target column key."""
         key = axis.upper()
         if key == "X":
             return self.x
@@ -73,6 +76,8 @@ class VertexRecord:
             return self.slope_behind
         if key == "SLOPE_AHEAD":
             return self.slope_ahead
+        if key == "RADIUS":
+            return self.radius
         raise ValueError(f"Unsupported coordinate axis: {axis}")
 
 
@@ -112,7 +117,9 @@ def extract_vertices_from_features(
         if ag is None:
             continue
 
+        has_curves = hasattr(ag, "hasCurvedSegments") and ag.hasCurvedSegments()
         global_idx = 0
+        raw_geom_offset = 0
         part_count = ag.partCount()
         for p in range(part_count):
             ring_count = ag.ringCount(p)
@@ -171,6 +178,18 @@ def extract_vertices_from_features(
                     else:
                         progress = 0.0
 
+                    is_curve_v = False
+                    radius_val: Optional[float] = None
+                    if has_curves and 0 < v < raw_count - 1:
+                        ok_vid, vid_info = geom.vertexIdFromVertexNr(raw_geom_offset + v)
+                        if ok_vid and int(vid_info.type) == CURVE_VERTEX:
+                            is_curve_v = True
+                            r_out, _, _ = QgsGeometryUtils.circleCenterRadius(
+                                pts[v - 1], pt, pts[v + 1]
+                            )
+                            if r_out > 0.0 and not math.isnan(r_out) and not math.isinf(r_out):
+                                radius_val = float(r_out)
+
                     records.append(
                         VertexRecord(
                             fid=fid,
@@ -193,9 +212,13 @@ def extract_vertices_from_features(
                             is_polygon_ring=is_closed_poly_ring,
                             prev_row=prev_row,
                             next_row=next_row,
+                            is_curve_vertex=is_curve_v,
+                            radius=radius_val,
                         )
                     )
                     global_idx += 1
+
+                raw_geom_offset += raw_count
 
                 # Populate slope_behind and slope_ahead (%) once all ring vertices are added
                 for row_idx in range(ring_start_row, len(records)):
@@ -212,11 +235,31 @@ def extract_vertices_from_features(
     return records, feature_map
 
 
+def _arc_half_lengths(p0, p1, p2) -> Tuple[float, float]:
+    """Compute exact 2D arc lengths (p0->p1, p1->p2) along circular arc (p0, p1, p2)."""
+    r, cx, cy = QgsGeometryUtils.circleCenterRadius(p0, p1, p2)
+    if r <= 0.0 or math.isnan(r) or math.isinf(r):
+        return (
+            math.hypot(p1.x() - p0.x(), p1.y() - p0.y()),
+            math.hypot(p2.x() - p1.x(), p2.y() - p1.y()),
+        )
+    cross = (p1.x() - p0.x()) * (p2.y() - p0.y()) - (p1.y() - p0.y()) * (p2.x() - p0.x())
+    cw = cross < 0.0
+    a0 = math.atan2(p0.y() - cy, p0.x() - cx)
+    a1 = math.atan2(p1.y() - cy, p1.x() - cx)
+    a2 = math.atan2(p2.y() - cy, p2.x() - cx)
+
+    def _sweep(a_start: float, a_end: float) -> float:
+        return ((a_start - a_end) if cw else (a_end - a_start)) % (2.0 * math.pi)
+
+    return r * _sweep(a0, a1), r * _sweep(a1, a2)
+
+
 def _compute_ring_2d_distances(ag, part_idx: int, ring_idx: int, pts) -> Tuple[List[float], List[float]]:
     """Compute cumulative 2D distances and per-segment 2D lengths for a ring/part.
 
-    Uses 2D arc lengths via QgsCurve.distanceBetweenVertices when curved segments
-    are present, falling back to straight Euclidean chord lengths otherwise.
+    Uses QgsCurve.distanceBetweenVertices in QGIS 4+ and falls back to exact
+    circular arc length computation in QGIS 3.x when curved segments are present.
     """
     raw_count = len(pts)
     raw_cum_dists = [0.0] * raw_count
@@ -235,20 +278,37 @@ def _compute_ring_2d_distances(ag, part_idx: int, ring_idx: int, pts) -> Tuple[L
         else:
             ring_geom = part_geom
 
-        if (
-            ring_geom is not None
-            and hasattr(ring_geom, "distanceBetweenVertices")
-            and ring_geom.vertexCount(0, 0) == raw_count
-        ):
-            ring_2d = ring_geom.clone()
-            ring_2d.dropZValue()
-            ring_2d.dropMValue()
-            for i in range(raw_count - 1):
-                seg = float(ring_2d.distanceBetweenVertices(_vid(0, 0, i), _vid(0, 0, i + 1)))
-                if math.isnan(seg) or seg < 0.0:
-                    seg = math.hypot(pts[i + 1].x() - pts[i].x(), pts[i + 1].y() - pts[i].y())
+        if ring_geom is not None and ring_geom.vertexCount(0, 0) == raw_count:
+            if hasattr(ring_geom, "distanceBetweenVertices"):
+                ring_2d = ring_geom.clone()
+                ring_2d.dropZValue()
+                ring_2d.dropMValue()
+                for i in range(raw_count - 1):
+                    seg = float(ring_2d.distanceBetweenVertices(_vid(0, 0, i), _vid(0, 0, i + 1)))
+                    if math.isnan(seg) or seg < 0.0:
+                        seg = math.hypot(pts[i + 1].x() - pts[i].x(), pts[i + 1].y() - pts[i].y())
+                    seg_lengths[i] = seg
+                    raw_cum_dists[i + 1] = raw_cum_dists[i] + seg
+                return raw_cum_dists, seg_lengths
+
+            # QGIS 3.x fallback: detect CurveVertex midpoints on ring_geom and compute arc lengths
+            rg = QgsGeometry(ring_geom.clone())
+            i = 0
+            while i < raw_count - 1:
+                if i + 2 < raw_count:
+                    ok_vid, vid_mid = rg.vertexIdFromVertexNr(i + 1)
+                    if ok_vid and int(vid_mid.type) == CURVE_VERTEX:
+                        l1, l2 = _arc_half_lengths(pts[i], pts[i + 1], pts[i + 2])
+                        seg_lengths[i] = l1
+                        seg_lengths[i + 1] = l2
+                        raw_cum_dists[i + 1] = raw_cum_dists[i] + l1
+                        raw_cum_dists[i + 2] = raw_cum_dists[i + 1] + l2
+                        i += 2
+                        continue
+                seg = math.hypot(pts[i + 1].x() - pts[i].x(), pts[i + 1].y() - pts[i].y())
                 seg_lengths[i] = seg
                 raw_cum_dists[i + 1] = raw_cum_dists[i] + seg
+                i += 1
             return raw_cum_dists, seg_lengths
 
     for i in range(raw_count - 1):
@@ -280,8 +340,9 @@ class VertexTableModel(QtCore.QAbstractTableModel):
     COL_SLOPE_BEHIND = 8
     COL_SLOPE_AHEAD = 9
     COL_DIST = 10
-    COL_PREVIEW = 11
-    COL_DELTA = 12
+    COL_RADIUS = 11
+    COL_PREVIEW = 12
+    COL_DELTA = 13
 
     HEADERS = [
         "FID",
@@ -295,6 +356,7 @@ class VertexTableModel(QtCore.QAbstractTableModel):
         "Slope Behind (%)",
         "Slope Ahead (%)",
         "Distance",
+        "Radius",
         "Preview",
         "Delta",
     ]
@@ -318,10 +380,12 @@ class VertexTableModel(QtCore.QAbstractTableModel):
         COL_SLOPE_BEHIND,
         COL_SLOPE_AHEAD,
         COL_DIST,
+        COL_RADIUS,
     ]
 
     inlineEditRequested = QtCore.pyqtSignal(int, str, float)
     slopeEditRequested = QtCore.pyqtSignal(int, str, float)
+    radiusEditRequested = QtCore.pyqtSignal(int, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -410,6 +474,7 @@ class VertexTableModel(QtCore.QAbstractTableModel):
             QtCore.QCoreApplication.translate("VertexTableModel", "Slope Behind (%)"),
             QtCore.QCoreApplication.translate("VertexTableModel", "Slope Ahead (%)"),
             QtCore.QCoreApplication.translate("VertexTableModel", "Distance"),
+            QtCore.QCoreApplication.translate("VertexTableModel", "Radius"),
             QtCore.QCoreApplication.translate("VertexTableModel", "Preview"),
             QtCore.QCoreApplication.translate("VertexTableModel", "Delta"),
         ]
@@ -436,6 +501,8 @@ class VertexTableModel(QtCore.QAbstractTableModel):
             if col == self.COL_SLOPE_BEHIND and rec.prev_row is not None and rec.segment_length_prev > 1e-12:
                 return base | ITEM_EDITABLE
             if col == self.COL_SLOPE_AHEAD and rec.next_row is not None and rec.segment_length_next > 1e-12:
+                return base | ITEM_EDITABLE
+            if col == self.COL_RADIUS and rec.is_curve_vertex:
                 return base | ITEM_EDITABLE
         return base
 
@@ -507,6 +574,12 @@ class VertexTableModel(QtCore.QAbstractTableModel):
                 return self.tr(
                     "Slope toward next vertex (%). Editing holds this vertex fixed and updates next vertex's Z."
                 )
+            if col == self.COL_RADIUS:
+                if not rec.is_curve_vertex:
+                    return self.tr("Only curve midpoint vertices (CurveVertex) have an editable radius")
+                return self.tr(
+                    "2D circular arc radius. Editing keeps arc endpoints fixed and adjusts this curve midpoint."
+                )
             return None
 
         if role in (ROLE_DISPLAY, ROLE_EDIT):
@@ -540,6 +613,10 @@ class VertexTableModel(QtCore.QAbstractTableModel):
                 return self._fmt_slope(rec.slope_ahead)
             if col == self.COL_DIST:
                 return f"{rec.distance_from_start:.3f}" if role == ROLE_DISPLAY else rec.distance_from_start
+            if col == self.COL_RADIUS:
+                if role == ROLE_EDIT:
+                    return 0.0 if rec.radius is None else rec.radius
+                return self._fmt(rec.radius)
             if col == self.COL_PREVIEW:
                 if rec.preview_error:
                     return self.tr("ERR")
@@ -570,6 +647,18 @@ class VertexTableModel(QtCore.QAbstractTableModel):
                 return False
             direction = "behind" if col == self.COL_SLOPE_BEHIND else "ahead"
             self.slopeEditRequested.emit(index.row(), direction, num)
+            return True
+
+        if col == self.COL_RADIUS:
+            if not (0 <= index.row() < len(self._records)) or not self._records[index.row()].is_curve_vertex:
+                return False
+            try:
+                num = float(raw_str)
+            except (TypeError, ValueError):
+                return False
+            if math.isnan(num) or math.isinf(num) or num <= 0.0:
+                return False
+            self.radiusEditRequested.emit(index.row(), num)
             return True
 
         axis = self.AXIS_FOR_COL.get(col)

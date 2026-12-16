@@ -20,6 +20,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 from qgis.gui import (
+    QgsCollapsibleGroupBox,
     QgsDoubleSpinBox,
     QgsExpressionLineEdit,
     QgsMapTool,
@@ -30,13 +31,18 @@ from qgis.gui import (
 
 from .qt_compat import (
     ALIGN_CENTER,
+    BTN_CANCEL,
+    BTN_OK,
+    COMBO_MIN_CONTENTS_WITH_ICON,
     CTX_MENU_CUSTOM,
     CURSOR_CROSS,
+    DIALOG_ACCEPTED,
     EDIT_DOUBLE_CLICK,
     EDIT_KEY_PRESSED,
     EVENT_MOUSE_RELEASE,
     EXTENDED_SELECTION,
     FRAME_NO_FRAME,
+    FRAME_STYLED_PANEL,
     LEFT_BUTTON,
     MOD_CTRL,
     MOD_SHIFT,
@@ -55,8 +61,13 @@ from .qt_compat import (
     SIZE_EXPANDING,
     SIZE_FIXED,
     SIZE_PREFERRED,
+    TOOLBUTTON_ICON_ONLY,
     TOOLBUTTON_INSTANT_POPUP,
+    TOOLBUTTON_TEXT_BESIDE_ICON,
+    TOOLBUTTON_TEXT_ONLY,
+    exec_dialog,
     qt_enum,
+    theme_icon,
 )
 from .vertex_calculator import (
     OP_ADD,
@@ -67,6 +78,8 @@ from .vertex_calculator import (
     OP_SET,
     VERTEX_VARIABLE_DESCRIPTIONS,
     apply_axis_updates,
+    apply_radius_edit,
+    apply_radius_updates,
     apply_slope_edit,
     build_expression_context,
     compute_chained_slope_updates,
@@ -74,8 +87,12 @@ from .vertex_calculator import (
     compute_linear_interpolation,
     compute_quick_edit,
     delete_selected_vertices,
+    flip_curve_arcs,
     insert_midpoint_vertices,
+    insert_vertex_at_distance,
     reverse_ring_order,
+    toggle_curve_major_minor,
+    validate_radius_updates,
 )
 from .vertex_model import VertexRecord, VertexTableModel, extract_vertices_from_features
 
@@ -225,19 +242,80 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         QtCore.QTimer.singleShot(250, self._attach_native_vertex_editor)
 
     # ------------------------------------------------------------------
+    # QGIS panel UI helpers
+    # ------------------------------------------------------------------
+    def _qgis_icon_size(self) -> QtCore.QSize:
+        if self.iface is not None and hasattr(self.iface, "iconSize"):
+            try:
+                sz = self.iface.iconSize()
+                if sz.isValid():
+                    return sz
+            except Exception:
+                pass
+        return QtCore.QSize(16, 16)
+
+    def _make_qgis_toolbar(self) -> QtWidgets.QToolBar:
+        bar = QtWidgets.QToolBar(self)
+        bar.setMovable(False)
+        bar.setFloatable(False)
+        bar.setIconSize(self._qgis_icon_size())
+        bar.setStyleSheet("QToolBar { border: 0px; spacing: 2px; padding: 0px; }")
+        return bar
+
+    def _make_icon_btn(
+        self,
+        icon_name: str,
+        text: str,
+        tooltip: str,
+        checkable: bool = False,
+        checked: bool = False,
+        text_beside_icon: bool = False,
+    ) -> QtWidgets.QToolButton:
+        btn = QtWidgets.QToolButton(self)
+        btn.setAutoRaise(True)
+        btn.setIconSize(self._qgis_icon_size())
+        icon = theme_icon(icon_name)
+        if not icon.isNull():
+            btn.setIcon(icon)
+        btn.setText(text)
+        btn.setToolTip(tooltip)
+        if text_beside_icon or icon.isNull():
+            btn.setToolButtonStyle(
+                TOOLBUTTON_TEXT_BESIDE_ICON if not icon.isNull() else TOOLBUTTON_TEXT_ONLY
+            )
+        else:
+            btn.setToolButtonStyle(TOOLBUTTON_ICON_ONLY)
+        if checkable:
+            btn.setCheckable(True)
+            btn.setChecked(checked)
+        return btn
+
+    def _make_action_btn(
+        self,
+        icon_name: str,
+        text: str,
+        tooltip: str,
+        slot,
+        text_beside_icon: bool = False,
+    ) -> QtWidgets.QToolButton:
+        btn = self._make_icon_btn(
+            icon_name, text, tooltip, text_beside_icon=text_beside_icon
+        )
+        btn.clicked.connect(slot)
+        return btn
+
+    # ------------------------------------------------------------------
     # UI construction
     # ------------------------------------------------------------------
     def _build_ui(self):
         container = QtWidgets.QWidget(self)
         root = QtWidgets.QVBoxLayout(container)
         root.setContentsMargins(6, 6, 6, 6)
-        root.setSpacing(5)
+        root.setSpacing(4)
 
-        # --- Layer & source header ---
-        header_box = QtWidgets.QGroupBox(self.tr("Source Layer & Features"), container)
-        header_layout = QtWidgets.QGridLayout(header_box)
-        header_layout.setContentsMargins(6, 4, 6, 6)
-        header_layout.setSpacing(4)
+        # --- Line 1: Active Layer + Edit + Refresh + Decimals ---
+        top_row = QtWidgets.QHBoxLayout()
+        top_row.setSpacing(3)
 
         self.lbl_layer = QtWidgets.QLabel(self.tr("No vector layer active"))
         self.lbl_layer.setWordWrap(False)
@@ -245,12 +323,42 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         font.setBold(True)
         self.lbl_layer.setFont(font)
 
-        self.btn_toggle_edit = QtWidgets.QPushButton(self.tr("Edit"))
-        self.btn_toggle_edit.setCheckable(True)
-        self.btn_toggle_edit.setFixedWidth(64)
-        self.btn_toggle_edit.setToolTip(self.tr("Toggle editing on the active vector layer"))
+        self.btn_toggle_edit = self._make_icon_btn(
+            "mActionToggleEditing.svg",
+            self.tr("Edit"),
+            self.tr("Toggle editing on the active vector layer"),
+            checkable=True,
+            text_beside_icon=True,
+        )
 
+        self.btn_refresh = self._make_icon_btn(
+            "mActionRefresh.svg",
+            self.tr("Refresh"),
+            self.tr("Reload features and vertices from the active layer"),
+        )
+
+        self.spin_precision = QtWidgets.QSpinBox()
+        self.spin_precision.setRange(0, 10)
+        self.spin_precision.setValue(6)
+        self.spin_precision.setPrefix(self.tr("Dec: "))
+        self.spin_precision.setFixedWidth(74)
+        self.spin_precision.setToolTip(self.tr("Coordinate display decimal places"))
+
+        top_row.addWidget(self.lbl_layer, 1)
+        top_row.addWidget(self.btn_toggle_edit)
+        top_row.addWidget(self.btn_refresh)
+        top_row.addWidget(self.spin_precision)
+        root.addLayout(top_row)
+
+        # --- Line 2: Feature Selection / Loading Tools ---
+        scope_row = QtWidgets.QHBoxLayout()
+        scope_row.setSpacing(4)
         self.combo_scope = QtWidgets.QComboBox()
+        self.combo_scope.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
+        self.combo_scope.setMinimumContentsLength(14)
+        self.combo_scope.setToolTip(
+            self.tr("Feature scope: choose which features from the active layer are loaded into the table")
+        )
         self.combo_scope.addItem(self.tr("Right-Clicked / Picked Feature"), self.SCOPE_PICKED)
         self.combo_scope.addItem(self.tr("Selected Features"), self.SCOPE_SELECTED)
         self.combo_scope.addItem(
@@ -258,91 +366,97 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             self.SCOPE_ALL,
         )
 
-        self.btn_pick_feature = QtWidgets.QPushButton(self.tr("Pick"))
-        self.btn_pick_feature.setCheckable(True)
-        self.btn_pick_feature.setFixedWidth(56)
-        self.btn_pick_feature.setToolTip(
-            self.tr("Click or right-click a feature on the map canvas to load its vertices")
+        self.btn_pick_feature = self._make_icon_btn(
+            "mActionIdentify.svg",
+            self.tr("Pick"),
+            self.tr("Feature tool: click or right-click a feature on the map to load its vertices into the table"),
+            checkable=True,
+            text_beside_icon=True,
         )
 
-        self.btn_refresh = QtWidgets.QPushButton(self.tr("Refresh"))
-        self.btn_refresh.setFixedWidth(68)
+        self.lbl_feature_count = QtWidgets.QLabel(self.tr("0 features"))
+        self.lbl_feature_count.setStyleSheet("color: palette(mid); font-size: 11px;")
+        self.lbl_feature_count.setToolTip(self.tr("Number of features currently loaded in the table"))
 
-        self.spin_precision = QtWidgets.QSpinBox()
-        self.spin_precision.setRange(0, 10)
-        self.spin_precision.setValue(6)
-        self.spin_precision.setPrefix(self.tr("Dec: "))
-        self.spin_precision.setFixedWidth(78)
-        self.spin_precision.setToolTip(self.tr("Coordinate display decimal places"))
+        scope_row.addWidget(self.combo_scope, 1)
+        scope_row.addWidget(self.btn_pick_feature)
+        scope_row.addWidget(self.lbl_feature_count)
+        root.addLayout(scope_row)
 
-        header_layout.addWidget(self.lbl_layer, 0, 0, 1, 2)
-        header_layout.addWidget(self.btn_toggle_edit, 0, 2)
-        header_layout.addWidget(self.spin_precision, 0, 3)
-
-        header_layout.addWidget(self.combo_scope, 1, 0, 1, 2)
-        header_layout.addWidget(self.btn_pick_feature, 1, 2)
-        header_layout.addWidget(self.btn_refresh, 1, 3)
-
-        root.addWidget(header_box)
-
-        # --- Resizable Splitter between Table Pane and Calculator Pane ---
+        # --- Resizable Splitter between Table Pane and Bulk Edit Pane ---
         self.splitter = QtWidgets.QSplitter(ORIENT_VERTICAL, container)
         self.splitter.setHandleWidth(6)
         self.splitter.setChildrenCollapsible(True)
 
-        # Top pane: table toolbar + table + vertex actions
+        # Top pane: Line 3 (Vertex Selection Tools) + table + vertex/curve actions
         top_pane = QtWidgets.QWidget(self.splitter)
         top_layout = QtWidgets.QVBoxLayout(top_pane)
         top_layout.setContentsMargins(0, 0, 0, 0)
-        top_layout.setSpacing(4)
+        top_layout.setSpacing(3)
 
-        tbl_bar = QtWidgets.QHBoxLayout()
-        tbl_bar.setSpacing(4)
-
-        self.btn_map_select = QtWidgets.QPushButton(self.tr("Map Sel"))
-        self.btn_map_select.setCheckable(True)
-        self.btn_map_select.setToolTip(
-            self.tr("Click or drag a box on the map to select vertex rows (Shift=add, Ctrl/Cmd=toggle)")
+        tbl_toolbar = self._make_qgis_toolbar()
+        self.btn_map_select = self._make_icon_btn(
+            "mActionSelectRectangle.svg",
+            self.tr("Map Sel"),
+            self.tr("Load feature(s) first before selecting vertices on the map"),
+            checkable=True,
+            text_beside_icon=True,
         )
-        self.btn_sel_all = QtWidgets.QPushButton(self.tr("All"))
-        self.btn_sel_all.setToolTip(self.tr("Select all listed vertex rows"))
-        self.btn_sel_invert = QtWidgets.QPushButton(self.tr("Invert"))
-        self.btn_sel_clear = QtWidgets.QPushButton(self.tr("Clear"))
-        self.btn_zoom_sel = QtWidgets.QPushButton(self.tr("Zoom"))
-        self.btn_zoom_sel.setToolTip(self.tr("Pan/zoom map canvas to selected vertices"))
+        self.btn_sel_all = self._make_icon_btn(
+            "mActionSelectAll.svg",
+            self.tr("All"),
+            self.tr("Select all loaded vertex rows in the table"),
+        )
+        self.btn_sel_invert = self._make_icon_btn(
+            "mActionInvertSelection.svg",
+            self.tr("Invert"),
+            self.tr("Invert vertex row selection"),
+        )
+        self.btn_sel_clear = self._make_icon_btn(
+            "mActionDeselectAll.svg",
+            self.tr("Clear"),
+            self.tr("Clear vertex row selection"),
+        )
+        self.btn_zoom_sel = self._make_icon_btn(
+            "mActionZoomToSelected.svg",
+            self.tr("Zoom"),
+            self.tr("Pan/zoom map canvas to selected vertices"),
+        )
+
+        self.lbl_vertex_count = QtWidgets.QLabel(self.tr("0/0 sel"))
+        self.lbl_vertex_count.setStyleSheet("color: palette(mid); font-size: 11px; padding: 0 4px;")
+        self.lbl_vertex_count.setToolTip(self.tr("Selected vertices / loaded vertices"))
 
         self.chk_sync_native = QtWidgets.QCheckBox(self.tr("Sync"))
         self.chk_sync_native.setChecked(True)
         self.chk_sync_native.setToolTip(
-            self.tr("Sync row selection when vertices are selected in QGIS's native Vertex Editor / Vertex Tool")
+            self.tr("Sync vertex row selection (and auto-load right-clicked features) from QGIS's native Vertex Tool / Vertex Editor")
         )
 
-        self.btn_columns = QtWidgets.QToolButton()
-        self.btn_columns.setText(self.tr("Columns ▾"))
+        self.btn_columns = self._make_icon_btn(
+            "mActionOptions.svg",
+            self.tr("Columns"),
+            self.tr("Choose which vertex columns are visible in the table"),
+            text_beside_icon=True,
+        )
         self.btn_columns.setPopupMode(TOOLBUTTON_INSTANT_POPUP)
-        self.btn_columns.setToolTip(self.tr("Choose which columns are visible in the vertex table"))
         self._columns_menu = self._build_columns_menu()
         self.btn_columns.setMenu(self._columns_menu)
 
-        for btn in (
-            self.btn_map_select,
-            self.btn_sel_all,
-            self.btn_sel_invert,
-            self.btn_sel_clear,
-            self.btn_zoom_sel,
-            self.btn_columns,
-        ):
-            btn.setSizePolicy(SIZE_PREFERRED, SIZE_FIXED)
+        spacer_top = QtWidgets.QWidget()
+        spacer_top.setSizePolicy(SIZE_EXPANDING, SIZE_FIXED)
 
-        tbl_bar.addWidget(self.btn_map_select)
-        tbl_bar.addWidget(self.btn_sel_all)
-        tbl_bar.addWidget(self.btn_sel_invert)
-        tbl_bar.addWidget(self.btn_sel_clear)
-        tbl_bar.addWidget(self.btn_zoom_sel)
-        tbl_bar.addStretch(1)
-        tbl_bar.addWidget(self.chk_sync_native)
-        tbl_bar.addWidget(self.btn_columns)
-        top_layout.addLayout(tbl_bar)
+        tbl_toolbar.addWidget(self.btn_map_select)
+        tbl_toolbar.addSeparator()
+        tbl_toolbar.addWidget(self.btn_sel_all)
+        tbl_toolbar.addWidget(self.btn_sel_invert)
+        tbl_toolbar.addWidget(self.btn_sel_clear)
+        tbl_toolbar.addWidget(self.btn_zoom_sel)
+        tbl_toolbar.addWidget(self.lbl_vertex_count)
+        tbl_toolbar.addWidget(spacer_top)
+        tbl_toolbar.addWidget(self.chk_sync_native)
+        tbl_toolbar.addWidget(self.btn_columns)
+        top_layout.addWidget(tbl_toolbar)
 
         self.table = QtWidgets.QTableView(top_pane)
         self.table.setModel(self._model)
@@ -350,6 +464,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.table.setSelectionMode(EXTENDED_SELECTION)
         self.table.setEditTriggers(EDIT_DOUBLE_CLICK | EDIT_KEY_PRESSED)
         self.table.setAlternatingRowColors(True)
+        self.table.setContextMenuPolicy(CTX_MENU_CUSTOM)
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(22)
         header = self.table.horizontalHeader()
@@ -372,6 +487,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             VertexTableModel.COL_SLOPE_BEHIND: 106,
             VertexTableModel.COL_SLOPE_AHEAD: 106,
             VertexTableModel.COL_DIST: 76,
+            VertexTableModel.COL_RADIUS: 84,
             VertexTableModel.COL_PREVIEW: 92,
             VertexTableModel.COL_DELTA: 76,
         }
@@ -385,50 +501,87 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                 "(using QGIS's Vertex Tool or the Pick button above)."
             )
         )
+        self.lbl_empty_hint.setFrameShape(FRAME_STYLED_PANEL)
         self.lbl_empty_hint.setAlignment(ALIGN_CENTER)
         self.lbl_empty_hint.setWordWrap(True)
-        self.lbl_empty_hint.setStyleSheet(
-            "QLabel { color: #64748b; padding: 18px; font-size: 12px; "
-            "border: 1px dashed #cbd5e1; border-radius: 4px; background: #f8fafc; }"
-        )
+        self.lbl_empty_hint.setStyleSheet("QLabel { color: palette(mid); padding: 18px; }")
         self.table_stack.addWidget(self.lbl_empty_hint)
         self.table_stack.addWidget(self.table)
         self.table_stack.setCurrentIndex(0)
 
         top_layout.addWidget(self.table_stack, stretch=1)
 
-        geom_bar = QtWidgets.QHBoxLayout()
-        geom_bar.setSpacing(4)
-        self.btn_insert_mid = QtWidgets.QPushButton(self.tr("+ Midpoint"))
-        self.btn_insert_mid.setToolTip(self.tr("Insert midpoint vertex after each selected vertex"))
-        self.btn_delete_verts = QtWidgets.QPushButton(self.tr("Delete"))
-        self.btn_delete_verts.setToolTip(self.tr("Delete selected vertices (keeps valid minimum ring size)"))
-        self.btn_reverse_order = QtWidgets.QPushButton(self.tr("Reverse"))
-        self.btn_reverse_order.setToolTip(self.tr("Reverse vertex order of selected part(s)/ring(s)"))
+        geom_toolbar = self._make_qgis_toolbar()
+        self.btn_insert_mid = self._make_icon_btn(
+            "mActionAdd.svg",
+            self.tr("Midpoint"),
+            self.tr("Insert midpoint vertex after each selected vertex"),
+            text_beside_icon=True,
+        )
+        self.btn_insert_at_dist = self._make_icon_btn(
+            "mActionSplitFeatures.svg",
+            self.tr("At Dist..."),
+            self.tr("Add a vertex at a specific 2D distance along the part/ring"),
+            text_beside_icon=True,
+        )
+        self.btn_delete_verts = self._make_icon_btn(
+            "mActionDeleteSelected.svg",
+            self.tr("Delete"),
+            self.tr("Delete selected vertices (keeps valid minimum ring size)"),
+        )
+        self.btn_reverse_order = self._make_icon_btn(
+            "mActionReverseLine.svg",
+            self.tr("Reverse"),
+            self.tr("Reverse vertex order of selected part(s)/ring(s)"),
+        )
+        self.btn_flip_arc = self._make_icon_btn(
+            "symbologyEdit.svg",
+            self.tr("Flip Arc"),
+            self.tr("Mirror selected circular arc(s) to the opposite side of the chord"),
+            text_beside_icon=True,
+        )
+        self.btn_toggle_major_minor = self._make_icon_btn(
+            "mActionVertexTool.svg",
+            self.tr("Major/Minor"),
+            self.tr("Toggle selected circular arc(s) between minor (<180°) and major (>180°)"),
+            text_beside_icon=True,
+        )
+        self.btn_flip_arc.setVisible(False)
+        self.btn_toggle_major_minor.setVisible(False)
 
-        self.btn_toggle_calc = QtWidgets.QPushButton(self.tr("Hide Calc ▼"))
-        self.btn_toggle_calc.setCheckable(True)
-        self.btn_toggle_calc.setToolTip(self.tr("Collapse or expand the Bulk Edit & Calculator pane"))
+        spacer_geom = QtWidgets.QWidget()
+        spacer_geom.setSizePolicy(SIZE_EXPANDING, SIZE_FIXED)
 
-        geom_bar.addWidget(self.btn_insert_mid)
-        geom_bar.addWidget(self.btn_delete_verts)
-        geom_bar.addWidget(self.btn_reverse_order)
-        geom_bar.addStretch(1)
-        geom_bar.addWidget(self.btn_toggle_calc)
-        top_layout.addLayout(geom_bar)
+        geom_toolbar.addWidget(self.btn_insert_mid)
+        geom_toolbar.addWidget(self.btn_insert_at_dist)
+        geom_toolbar.addWidget(self.btn_delete_verts)
+        geom_toolbar.addWidget(self.btn_reverse_order)
+        self._curve_sep = geom_toolbar.addSeparator()
+        self._curve_sep.setVisible(False)
+        geom_toolbar.addWidget(self.btn_flip_arc)
+        geom_toolbar.addWidget(self.btn_toggle_major_minor)
+        geom_toolbar.addWidget(spacer_geom)
+        top_layout.addWidget(geom_toolbar)
 
-        # Bottom pane: Scrollable Bulk Edit & Calculator Panel so splitter can shrink/expand freely
-        self.calc_scroll = QtWidgets.QScrollArea(self.splitter)
+        # Bottom pane: QGIS-native QgsCollapsibleGroupBox (arrow on the left, like Layer Rendering)
+        self.bulk_group = QgsCollapsibleGroupBox(self.tr("Bulk Edit"), self.splitter)
+        self.bulk_group.setSaveCollapsedState(False)
+        bulk_group_layout = QtWidgets.QVBoxLayout(self.bulk_group)
+        bulk_group_layout.setContentsMargins(4, 4, 4, 4)
+        bulk_group_layout.setSpacing(4)
+
+        self.calc_scroll = QtWidgets.QScrollArea(self.bulk_group)
         self.calc_scroll.setWidgetResizable(True)
         self.calc_scroll.setFrameShape(FRAME_NO_FRAME)
         self.calc_scroll.setMinimumHeight(0)
 
-        calc_box = QtWidgets.QGroupBox(self.tr("Bulk Edit & Field Calculator"), self.calc_scroll)
+        calc_box = QtWidgets.QWidget(self.calc_scroll)
         calc_layout = QtWidgets.QVBoxLayout(calc_box)
-        calc_layout.setContentsMargins(6, 6, 6, 6)
-        calc_layout.setSpacing(6)
+        calc_layout.setContentsMargins(2, 2, 2, 2)
+        calc_layout.setSpacing(5)
 
         target_row = QtWidgets.QHBoxLayout()
+        target_row.setSpacing(4)
         target_row.addWidget(QtWidgets.QLabel(self.tr("Target:")))
         self.combo_axis = QtWidgets.QComboBox()
         self.combo_axis.addItem("Z", "Z")
@@ -437,6 +590,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.combo_axis.addItem("Y", "Y")
         self.combo_axis.addItem(self.tr("Slope Behind (%)"), "SLOPE_BEHIND")
         self.combo_axis.addItem(self.tr("Slope Ahead (%)"), "SLOPE_AHEAD")
+        self.combo_axis.addItem(self.tr("Radius"), "RADIUS")
         self.combo_axis.setMinimumWidth(86)
         target_row.addWidget(self.combo_axis)
 
@@ -460,13 +614,13 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         calc_layout.addWidget(self.tabs)
 
         action_row = QtWidgets.QHBoxLayout()
+        action_row.setSpacing(4)
         self.btn_preview = QtWidgets.QPushButton(self.tr("Preview"))
         self.btn_clear_preview = QtWidgets.QPushButton(self.tr("Clear"))
-        self.btn_apply = QtWidgets.QPushButton(self.tr("Apply Changes"))
-        self.btn_apply.setStyleSheet(
-            "QPushButton { font-weight: bold; background-color: #1d4ed8; color: white; padding: 5px 12px; border-radius: 4px; }"
-            "QPushButton:disabled { background-color: #9ca3af; color: #f3f4f6; }"
-        )
+        self.btn_apply = QtWidgets.QPushButton(theme_icon("mActionCalculateField.svg"), self.tr("Apply Changes"))
+        apply_font = self.btn_apply.font()
+        apply_font.setBold(True)
+        self.btn_apply.setFont(apply_font)
         action_row.addWidget(self.btn_preview)
         action_row.addWidget(self.btn_clear_preview)
         action_row.addStretch(1)
@@ -474,11 +628,12 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         calc_layout.addLayout(action_row)
 
         self.calc_scroll.setWidget(calc_box)
+        bulk_group_layout.addWidget(self.calc_scroll)
 
         self.splitter.addWidget(top_pane)
-        self.splitter.addWidget(self.calc_scroll)
+        self.splitter.addWidget(self.bulk_group)
         self.splitter.setCollapsible(0, False)
-        self.splitter.setCollapsible(1, True)
+        self.splitter.setCollapsible(1, False)
         self.splitter.setStretchFactor(0, 3)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setSizes([420, 230])
@@ -488,7 +643,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         # --- Status bar ---
         self.lbl_status = QtWidgets.QLabel(self.tr("Ready."))
         self.lbl_status.setWordWrap(True)
-        self.lbl_status.setStyleSheet("color: #475569; font-size: 11px;")
+        self.lbl_status.setStyleSheet("color: palette(mid); font-size: 11px;")
         root.addWidget(self.lbl_status)
 
         self.setWidget(container)
@@ -618,7 +773,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             )
         )
         self.lbl_expr_vars.setWordWrap(True)
-        self.lbl_expr_vars.setStyleSheet("color: #64748b; font-size: 11px;")
+        self.lbl_expr_vars.setStyleSheet("color: palette(mid); font-size: 11px;")
         layout.addWidget(self.lbl_expr_vars)
 
         return w
@@ -645,14 +800,17 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.chk_sync_native.toggled.connect(self._on_sync_native_toggled)
 
         self.table.selectionModel().selectionChanged.connect(self._on_table_selection_changed)
+        self.table.customContextMenuRequested.connect(self._show_table_context_menu)
         self._model.inlineEditRequested.connect(self._on_inline_edit)
         self._model.slopeEditRequested.connect(self._on_slope_inline_edit)
+        self._model.radiusEditRequested.connect(self._on_radius_inline_edit)
 
         self.btn_insert_mid.clicked.connect(self._on_insert_midpoint)
+        self.btn_insert_at_dist.clicked.connect(self._on_insert_at_distance)
         self.btn_delete_verts.clicked.connect(self._on_delete_vertices)
         self.btn_reverse_order.clicked.connect(self._on_reverse_order)
-        self.btn_toggle_calc.toggled.connect(self._on_toggle_calc_pane)
-        self.splitter.splitterMoved.connect(self._on_splitter_moved)
+        self.btn_flip_arc.clicked.connect(self._on_flip_arc)
+        self.btn_toggle_major_minor.clicked.connect(self._on_toggle_major_minor)
 
         self.combo_axis.currentIndexChanged.connect(self._on_axis_changed)
         self.combo_quick_op.currentIndexChanged.connect(self._update_quick_ui)
@@ -662,34 +820,6 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.btn_preview.clicked.connect(self._on_preview)
         self.btn_clear_preview.clicked.connect(self._clear_preview)
         self.btn_apply.clicked.connect(self._on_apply)
-
-    # ------------------------------------------------------------------
-    # Splitter / Calculator collapse toggle
-    # ------------------------------------------------------------------
-    def _on_toggle_calc_pane(self, collapsed: bool):
-        sizes = self.splitter.sizes()
-        total = sum(sizes)
-        if collapsed:
-            if len(sizes) == 2 and sizes[1] > 20:
-                self._saved_calc_height = sizes[1]
-            self.splitter.setSizes([max(100, total), 0])
-            self.btn_toggle_calc.setText(self.tr("Show Calc ▲"))
-        else:
-            restore_h = max(160, min(self._saved_calc_height, max(200, total // 2)))
-            self.splitter.setSizes([max(120, total - restore_h), restore_h])
-            self.btn_toggle_calc.setText(self.tr("Hide Calc ▼"))
-
-    def _on_splitter_moved(self, pos: int, index: int):
-        sizes = self.splitter.sizes()
-        if len(sizes) == 2:
-            is_collapsed = sizes[1] == 0
-            if self.btn_toggle_calc.isChecked() != is_collapsed:
-                self.btn_toggle_calc.blockSignals(True)
-                self.btn_toggle_calc.setChecked(is_collapsed)
-                self.btn_toggle_calc.setText(
-                    self.tr("Show Calc ▲") if is_collapsed else self.tr("Hide Calc ▼")
-                )
-                self.btn_toggle_calc.blockSignals(False)
 
     # ------------------------------------------------------------------
     # Native QGIS Vertex Editor synchronization
@@ -783,16 +913,19 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         return "vertex" in tool_name or "vertex" in cls_name or "node" in cls_name
 
     def eventFilter(self, obj, event):
-        if (
-            self.canvas is not None
-            and obj is self.canvas.viewport()
-            and event.type() == EVENT_MOUSE_RELEASE
-            and self.chk_sync_native.isChecked()
-        ):
-            QtCore.QTimer.singleShot(0, self._attach_native_vertex_editor)
-            if event.button() == RIGHT_BUTTON and self._is_native_vertex_tool(self.canvas.mapTool()):
-                pos = QtCore.QPoint(event.pos())
-                QtCore.QTimer.singleShot(0, lambda p=pos: self._on_vertex_tool_right_click(p))
+        try:
+            if (
+                self.canvas is not None
+                and obj is self.canvas.viewport()
+                and event.type() == EVENT_MOUSE_RELEASE
+                and self.chk_sync_native.isChecked()
+            ):
+                QtCore.QTimer.singleShot(0, self._attach_native_vertex_editor)
+                if event.button() == RIGHT_BUTTON and self._is_native_vertex_tool(self.canvas.mapTool()):
+                    pos = QtCore.QPoint(event.pos())
+                    QtCore.QTimer.singleShot(0, lambda p=pos: self._on_vertex_tool_right_click(p))
+        except RuntimeError:
+            return False
         return super().eventFilter(obj, event)
 
     def _schedule_native_model_sync(self, *args):
@@ -1172,19 +1305,60 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.btn_toggle_edit.setText(self.tr("Editing") if editable else self.tr("Edit"))
         self.btn_toggle_edit.blockSignals(False)
         self.btn_pick_feature.setEnabled(True)
-        self.btn_map_select.setEnabled(True)
         self._model.set_editable(editable)
         self._update_action_buttons(editable)
         self._update_2d_notice()
 
+    def _update_counts(self):
+        feat_count = len(self._feature_map)
+        self.lbl_feature_count.setText(
+            self.tr("1 feature") if feat_count == 1 else self.tr("{0} features").format(feat_count)
+        )
+        total_v = self._model.rowCount()
+        sel_v = len(self._selected_row_indices())
+        self.lbl_vertex_count.setText(self.tr("{0}/{1} sel").format(sel_v, total_v))
+        self.combo_target_rows.setItemText(0, self.tr("Selected rows ({0})").format(sel_v))
+        self.combo_target_rows.setItemText(1, self.tr("All listed rows ({0})").format(total_v))
+
+    def _has_any_curve_vertex(self) -> bool:
+        return any(r.is_curve_vertex for r in self._model.records())
+
+    def _has_selected_curve_vertex(self) -> bool:
+        for row in self._selected_row_indices():
+            rec = self._model.record_at(row)
+            if rec is not None and rec.is_curve_vertex:
+                return True
+        return False
+
     def _update_action_buttons(self, editable: bool):
         has_rows = self._model.rowCount() > 0
+        has_curves = self._has_any_curve_vertex()
+        has_sel_curve = self._has_selected_curve_vertex()
+        if not has_rows and self.btn_map_select.isChecked():
+            self.btn_map_select.setChecked(False)
+        self.btn_map_select.setEnabled(self._layer is not None and has_rows)
+        self.btn_map_select.setToolTip(
+            self.tr("Vertex tool: click or drag a box on the map to select vertex rows among loaded features (Shift=add, Ctrl/Cmd=toggle)")
+            if has_rows
+            else self.tr("Load feature(s) first before selecting vertices on the map")
+        )
+        self.btn_sel_all.setEnabled(has_rows)
+        self.btn_sel_invert.setEnabled(has_rows)
+        self.btn_sel_clear.setEnabled(has_rows)
+        self.btn_zoom_sel.setEnabled(has_rows)
         self.btn_apply.setEnabled(editable and has_rows)
         self.btn_preview.setEnabled(has_rows)
         self.btn_clear_preview.setEnabled(has_rows and bool(self._preview_results))
         self.btn_insert_mid.setEnabled(editable and has_rows)
+        self.btn_insert_at_dist.setEnabled(editable and has_rows)
         self.btn_delete_verts.setEnabled(editable and has_rows)
         self.btn_reverse_order.setEnabled(editable and has_rows)
+        self._curve_sep.setVisible(has_curves)
+        self.btn_flip_arc.setVisible(has_curves)
+        self.btn_flip_arc.setEnabled(editable and has_sel_curve)
+        self.btn_toggle_major_minor.setVisible(has_curves)
+        self.btn_toggle_major_minor.setEnabled(editable and has_sel_curve)
+        self._update_counts()
 
     def _on_toggle_editing(self, checked: bool):
         if self._layer is None:
@@ -1459,11 +1633,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
     def _on_table_selection_changed(self, *args):
         self._update_canvas_highlights()
         self._update_interp_endpoint_defaults()
-        sel_count = len(self._selected_row_indices())
-        self.combo_target_rows.setItemText(0, self.tr("Selected rows ({0})").format(sel_count))
-        self.combo_target_rows.setItemText(
-            1, self.tr("All listed rows ({0})").format(self._model.rowCount())
-        )
+        self._update_action_buttons(self._layer is not None and self._layer.isEditable())
 
     # ------------------------------------------------------------------
     # Column visibility menu & persistence
@@ -1471,8 +1641,8 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
     def _default_column_preferences(self) -> Dict[int, Optional[bool]]:
         prefs: Dict[int, Optional[bool]] = {}
         for col in VertexTableModel.USER_TOGGLEABLE_COLUMNS:
-            if col in (VertexTableModel.COL_Z, VertexTableModel.COL_M):
-                prefs[col] = None  # Auto-show when geometry has Z/M or targeted
+            if col in (VertexTableModel.COL_Z, VertexTableModel.COL_M, VertexTableModel.COL_RADIUS):
+                prefs[col] = None  # Auto-show when geometry has Z/M/curves or targeted
             else:
                 prefs[col] = True
         return prefs
@@ -1561,6 +1731,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         axis = self._target_axis_key()
         auto_z = axis in ("Z", "SLOPE_BEHIND", "SLOPE_AHEAD") or any(r.has_z for r in recs)
         auto_m = axis == "M" or any(r.has_m for r in recs)
+        auto_radius = axis == "RADIUS" or any(r.is_curve_vertex for r in recs)
         has_preview = bool(self._preview_results)
 
         for col in VertexTableModel.USER_TOGGLEABLE_COLUMNS:
@@ -1570,6 +1741,8 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                     visible = auto_z
                 elif col == VertexTableModel.COL_M:
                     visible = auto_m
+                elif col == VertexTableModel.COL_RADIUS:
+                    visible = auto_radius
                 else:
                     visible = True
             else:
@@ -1578,11 +1751,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
 
         self.table.setColumnHidden(VertexTableModel.COL_PREVIEW, not has_preview)
         self.table.setColumnHidden(VertexTableModel.COL_DELTA, not has_preview)
-
-        self.combo_target_rows.setItemText(
-            0, self.tr("Selected rows ({0})").format(len(self._selected_row_indices()))
-        )
-        self.combo_target_rows.setItemText(1, self.tr("All listed rows ({0})").format(len(recs)))
+        self._update_counts()
 
     def _clear_canvas_highlights(self):
         for marker in self._markers:
@@ -1810,12 +1979,18 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         axis = self._target_axis_key()
         tab_idx = self.tabs.currentIndex()
         records = self._model.records()
+        calc_rows = target_rows
+        if axis == "RADIUS":
+            curve_rows = [r for r in target_rows if records[r].is_curve_vertex]
+            if not curve_rows:
+                return None, self.tr("No curve midpoint vertices in the target rows.")
+            calc_rows = curve_rows
 
         if tab_idx == 0:
             op = self.combo_quick_op.currentData()
             results = compute_quick_edit(
                 records=records,
-                target_rows=target_rows,
+                target_rows=calc_rows,
                 axis=axis,
                 operation=op,
                 value=self.spin_q_val1.value(),
@@ -1826,7 +2001,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         elif tab_idx == 1:
             results = compute_linear_interpolation(
                 records=records,
-                target_rows=target_rows,
+                target_rows=calc_rows,
                 axis=axis,
                 mode=self.combo_interp_mode.currentData(),
                 use_endpoint_values=self.chk_interp_endpoints.isChecked(),
@@ -1842,7 +2017,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                 layer=self._layer,
                 records=records,
                 feature_map=self._feature_map,
-                target_rows=target_rows,
+                target_rows=calc_rows,
                 axis=axis,
                 expression_text=expr_text,
             )
@@ -1852,6 +2027,8 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         if axis in ("SLOPE_BEHIND", "SLOPE_AHEAD"):
             direction = "behind" if axis == "SLOPE_BEHIND" else "ahead"
             results = compute_chained_slope_updates(records, results, direction=direction)
+        elif axis == "RADIUS":
+            results = validate_radius_updates(records, results)
 
         return results, None
 
@@ -1921,13 +2098,22 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             return
 
         tab_name = self.tabs.tabText(self.tabs.currentIndex())
-        ok, msg, _ = apply_axis_updates(
-            layer=self._layer,
-            records=self._model.records(),
-            updates_by_row=updates,
-            axis=apply_axis,
-            command_text=self.tr("Vertex {0} ({1})").format(tab_name, self.combo_axis.currentText()),
-        )
+        cmd_text = self.tr("Vertex {0} ({1})").format(tab_name, self.combo_axis.currentText())
+        if axis_key == "RADIUS":
+            ok, msg, _ = apply_radius_updates(
+                layer=self._layer,
+                records=self._model.records(),
+                updates_by_row=updates,
+                command_text=cmd_text,
+            )
+        else:
+            ok, msg, _ = apply_axis_updates(
+                layer=self._layer,
+                records=self._model.records(),
+                updates_by_row=updates,
+                axis=apply_axis,
+                command_text=cmd_text,
+            )
         if ok:
             self.canvas.refresh()
             self.refresh_vertices()
@@ -1980,6 +2166,22 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         else:
             self._set_status(msg, error=True)
 
+    def _on_radius_inline_edit(self, row: int, new_radius: float):
+        if self._layer is None or not self._layer.isEditable():
+            return
+        ok, msg, _ = apply_radius_edit(
+            layer=self._layer,
+            records=self._model.records(),
+            row=row,
+            new_radius=new_radius,
+        )
+        if ok:
+            self.canvas.refresh()
+            self.refresh_vertices()
+            self._set_status(self.tr("Updated radius to {0:.4f} ({1}).").format(new_radius, msg))
+        else:
+            self._set_status(msg, error=True)
+
     def _on_insert_midpoint(self):
         rows = self._selected_row_indices()
         ok, msg = insert_midpoint_vertices(self._layer, self._model.records(), rows)
@@ -2004,6 +2206,150 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             self.refresh_vertices()
         self._set_status(msg, error=not ok)
 
+    def _on_flip_arc(self):
+        rows = self._selected_row_indices()
+        ok, msg = flip_curve_arcs(self._layer, self._model.records(), rows)
+        if ok:
+            self.canvas.refresh()
+            self.refresh_vertices()
+        self._set_status(msg, error=not ok)
+
+    def _on_toggle_major_minor(self):
+        rows = self._selected_row_indices()
+        ok, msg = toggle_curve_major_minor(self._layer, self._model.records(), rows)
+        if ok:
+            self.canvas.refresh()
+            self.refresh_vertices()
+        self._set_status(msg, error=not ok)
+
+    def _on_insert_at_distance(self):
+        if self._layer is None or not self._layer.isEditable():
+            self._set_status(self.tr("Layer must be in edit mode."), error=True)
+            return
+        records = self._model.records()
+        if not records:
+            self._set_status(self.tr("Load feature vertices first."), warn=True)
+            return
+
+        sel_rows = self._selected_row_indices()
+        anchor_rec = self._model.record_at(sel_rows[0]) if sel_rows else records[0]
+        ring_len = anchor_rec.total_length if anchor_rec is not None else 0.0
+        default_dist = 0.5 * ring_len if ring_len > 0.0 else 1.0
+        if sel_rows and anchor_rec is not None and anchor_rec.segment_length_next > 0.0:
+            default_dist = anchor_rec.distance_from_start + 0.5 * anchor_rec.segment_length_next
+
+        dlg = QtWidgets.QDialog(self)
+        dlg.setWindowTitle(self.tr("Add Vertex at Distance"))
+        form = QtWidgets.QFormLayout(dlg)
+
+        spin_dist = QgsDoubleSpinBox(dlg)
+        spin_dist.setDecimals(6)
+        spin_dist.setRange(-1e12, 1e12)
+        spin_dist.setValue(default_dist)
+        spin_dist.setShowClearButton(False)
+        form.addRow(self.tr("2D Distance:"), spin_dist)
+
+        combo_ref = QtWidgets.QComboBox(dlg)
+        combo_ref.addItem(self.tr("From start of part/ring"), False)
+        combo_ref.addItem(self.tr("Offset from selected vertex"), True)
+        if not sel_rows:
+            combo_ref.setEnabled(False)
+        form.addRow(self.tr("Reference:"), combo_ref)
+
+        hint_lbl = QtWidgets.QLabel(
+            self.tr("Part/ring total 2D length: {0:.4f}").format(ring_len), dlg
+        )
+        hint_lbl.setStyleSheet("color: palette(mid); font-size: 11px;")
+        form.addRow(hint_lbl)
+
+        buttons = QtWidgets.QDialogButtonBox(BTN_OK | BTN_CANCEL, dlg)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        form.addRow(buttons)
+
+        if exec_dialog(dlg) != DIALOG_ACCEPTED:
+            return
+
+        from_sel = bool(combo_ref.currentData())
+        ok, msg = insert_vertex_at_distance(
+            layer=self._layer,
+            records=records,
+            target_rows=sel_rows,
+            distance=spin_dist.value(),
+            from_selected=from_sel,
+        )
+        if ok:
+            self.canvas.refresh()
+            self.refresh_vertices()
+        self._set_status(msg, error=not ok)
+
+    def _show_table_context_menu(self, pos: QtCore.QPoint):
+        menu = QtWidgets.QMenu(self)
+        editable = self._layer is not None and self._layer.isEditable()
+        has_rows = self._model.rowCount() > 0
+        has_sel = bool(self._selected_row_indices())
+        has_sel_curve = self._has_selected_curve_vertex()
+
+        act_mid = menu.addAction(
+            theme_icon("mActionAdd.svg"), self.tr("Insert Midpoint"), self._on_insert_midpoint
+        )
+        act_mid.setEnabled(editable and has_sel)
+
+        act_dist = menu.addAction(
+            theme_icon("mActionSplitFeatures.svg"),
+            self.tr("Add Vertex at Distance..."),
+            self._on_insert_at_distance,
+        )
+        act_dist.setEnabled(editable and has_rows)
+
+        act_del = menu.addAction(
+            theme_icon("mActionDeleteSelected.svg"),
+            self.tr("Delete Selected Vertices"),
+            self._on_delete_vertices,
+        )
+        act_del.setEnabled(editable and has_sel)
+
+        act_rev = menu.addAction(
+            theme_icon("mActionReverseLine.svg"),
+            self.tr("Reverse Part / Ring Order"),
+            self._on_reverse_order,
+        )
+        act_rev.setEnabled(editable and has_rows)
+
+        if self._has_any_curve_vertex():
+            menu.addSeparator()
+            act_flip = menu.addAction(
+                theme_icon("symbologyEdit.svg"), self.tr("Flip Arc Side"), self._on_flip_arc
+            )
+            act_flip.setEnabled(editable and has_sel_curve)
+
+            act_mm = menu.addAction(
+                theme_icon("mActionVertexTool.svg"),
+                self.tr("Toggle Major / Minor Arc"),
+                self._on_toggle_major_minor,
+            )
+            act_mm.setEnabled(editable and has_sel_curve)
+
+        menu.addSeparator()
+        act_all = menu.addAction(
+            theme_icon("mActionSelectAll.svg"), self.tr("Select All"), self.table.selectAll
+        )
+        act_all.setEnabled(has_rows)
+        act_inv = menu.addAction(
+            theme_icon("mActionInvertSelection.svg"), self.tr("Invert Selection"), self._invert_selection
+        )
+        act_inv.setEnabled(has_rows)
+        act_clr = menu.addAction(
+            theme_icon("mActionDeselectAll.svg"), self.tr("Clear Selection"), self.table.clearSelection
+        )
+        act_clr.setEnabled(has_sel)
+        act_zoom = menu.addAction(
+            theme_icon("mActionZoomToSelected.svg"), self.tr("Zoom to Selected"), self._zoom_to_selected
+        )
+        act_zoom.setEnabled(has_rows)
+
+        exec_dialog(menu, self.table.viewport().mapToGlobal(pos))
+
     # ------------------------------------------------------------------
     # Lifecycle & status
     # ------------------------------------------------------------------
@@ -2013,7 +2359,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         elif warn:
             self.lbl_status.setStyleSheet("color: #b45309; font-size: 11px;")
         else:
-            self.lbl_status.setStyleSheet("color: #475569; font-size: 11px;")
+            self.lbl_status.setStyleSheet("color: palette(mid); font-size: 11px;")
         self.lbl_status.setText(message)
 
     def _on_visibility_changed(self, visible: bool):

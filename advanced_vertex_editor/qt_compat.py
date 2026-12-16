@@ -2,11 +2,24 @@
 """Compatibility helpers for PyQt5 (QGIS 3.x) and PyQt6 (QGIS 4.x)."""
 
 from qgis.PyQt import QtCore, QtGui, QtWidgets
+from qgis.core import QgsApplication
 
 try:
     QAction = QtGui.QAction
 except AttributeError:
     QAction = QtWidgets.QAction
+
+
+def theme_icon(name: str) -> QtGui.QIcon:
+    """Return a built-in QGIS theme icon by filename (e.g. 'mActionInvertSelection.svg')."""
+    return QgsApplication.getThemeIcon(name)
+
+
+def exec_dialog(widget, *args):
+    """Execute a QDialog or QMenu safely in both Qt5 and Qt6."""
+    if hasattr(widget, "exec"):
+        return widget.exec(*args)
+    return widget.exec_(*args)
 
 
 def qt_enum(owner, group_name, member_name):
@@ -56,6 +69,7 @@ ORIENT_HORIZONTAL = qt_enum(Qt, "Orientation", "Horizontal")
 ORIENT_VERTICAL = qt_enum(Qt, "Orientation", "Vertical")
 CURSOR_CROSS = qt_enum(Qt, "CursorShape", "CrossCursor")
 FRAME_NO_FRAME = qt_enum(QFrame, "Shape", "NoFrame")
+FRAME_STYLED_PANEL = qt_enum(QFrame, "Shape", "StyledPanel")
 MOD_SHIFT = qt_enum(Qt, "KeyboardModifier", "ShiftModifier")
 MOD_CTRL = qt_enum(Qt, "KeyboardModifier", "ControlModifier")
 PEN_DASH = qt_enum(Qt, "PenStyle", "DashLine")
@@ -65,6 +79,17 @@ EVENT_MOUSE_RELEASE = qt_enum(QtCore.QEvent, "Type", "MouseButtonRelease")
 TOOLBUTTON_INSTANT_POPUP = qt_enum(
     QtWidgets.QToolButton, "ToolButtonPopupMode", "InstantPopup"
 )
+TOOLBUTTON_ICON_ONLY = qt_enum(Qt, "ToolButtonStyle", "ToolButtonIconOnly")
+TOOLBUTTON_TEXT_BESIDE_ICON = qt_enum(Qt, "ToolButtonStyle", "ToolButtonTextBesideIcon")
+TOOLBUTTON_TEXT_ONLY = qt_enum(Qt, "ToolButtonStyle", "ToolButtonTextOnly")
+ARROW_DOWN = qt_enum(Qt, "ArrowType", "DownArrow")
+ARROW_RIGHT = qt_enum(Qt, "ArrowType", "RightArrow")
+COMBO_MIN_CONTENTS_WITH_ICON = qt_enum(
+    QtWidgets.QComboBox, "SizeAdjustPolicy", "AdjustToMinimumContentsLengthWithIcon"
+)
+DIALOG_ACCEPTED = qt_enum(QDialog, "DialogCode", "Accepted")
+BTN_OK = qt_enum(QtWidgets.QDialogButtonBox, "StandardButton", "Ok")
+BTN_CANCEL = qt_enum(QtWidgets.QDialogButtonBox, "StandardButton", "Cancel")
 CTX_MENU_CUSTOM = qt_enum(Qt, "ContextMenuPolicy", "CustomContextMenu")
 
 SELECT_ROWS = qt_enum(QAbstractItemView, "SelectionBehavior", "SelectRows")

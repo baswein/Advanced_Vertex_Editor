@@ -87,12 +87,18 @@ class TestPluginUI(unittest.TestCase):
         self.assertEqual(dock.combo_scope.currentData(), dock.SCOPE_PICKED)
         self.assertEqual(dock.table_stack.currentIndex(), 0)
         self.assertIn("Right-click", dock.lbl_empty_hint.text())
+        self.assertFalse(dock.btn_map_select.isEnabled())
+        self.assertEqual(dock.lbl_feature_count.text(), "0 features")
+        self.assertEqual(dock.lbl_vertex_count.text(), "0/0 sel")
 
         # Switching to Selected Features loads the selected feature's vertices
         idx_sel = dock.combo_scope.findData(dock.SCOPE_SELECTED)
         dock.combo_scope.setCurrentIndex(idx_sel)
         self.assertEqual(dock.table_stack.currentIndex(), 1)
         self.assertEqual(dock._model.rowCount(), 3)
+        self.assertTrue(dock.btn_map_select.isEnabled())
+        self.assertEqual(dock.lbl_feature_count.text(), "1 feature")
+        self.assertEqual(dock.lbl_vertex_count.text(), "0/3 sel")
 
         # Select all rows and preview Quick Edit (+5 on Z)
         dock.table.selectAll()
@@ -126,16 +132,23 @@ class TestPluginUI(unittest.TestCase):
         self.assertEqual(dock._selected_row_indices(), [1])
         dock.select_vertices_in_map_rect(QgsRectangle(19, -1, 21, 1), add_mode=True)
         self.assertEqual(dock._selected_row_indices(), [1, 2])
+        self.assertEqual(dock.lbl_vertex_count.text(), "2/3 sel")
 
-        # Splitter / Hide Calc toggle expands table and restores cleanly
-        dock.resize(450, 700)
+        # Collapsible Bulk Edit group box (QgsCollapsibleGroupBox) expands table and restores cleanly
+        iface._main_window.resize(900, 700)
+        iface._main_window.show()
         QtWidgets.QApplication.processEvents()
-        dock.btn_toggle_calc.setChecked(True)
+        expanded_h = dock.splitter.sizes()[1]
+        self.assertGreater(expanded_h, 40)
+        self.assertFalse(dock.bulk_group.isCollapsed())
+        dock.bulk_group.setCollapsed(True)
         QtWidgets.QApplication.processEvents()
-        self.assertEqual(dock.splitter.sizes()[1], 0)
-        dock.btn_toggle_calc.setChecked(False)
+        self.assertTrue(dock.bulk_group.isCollapsed())
+        self.assertLess(dock.splitter.sizes()[1], expanded_h)
+        dock.bulk_group.setCollapsed(False)
         QtWidgets.QApplication.processEvents()
-        self.assertGreater(dock.splitter.sizes()[1], 0)
+        self.assertFalse(dock.bulk_group.isCollapsed())
+        self.assertGreater(dock.splitter.sizes()[1], 40)
 
         # Column visibility controls
         dock._reset_default_columns()
@@ -358,6 +371,65 @@ class TestPluginUI(unittest.TestCase):
                 settings.setValue("locale/userLocale", prev_locale)
             else:
                 settings.remove("locale/userLocale")
+
+    def test_curve_radius_column_auto_visibility_and_bulk_apply(self):
+        iface = _DummyIface()
+        plugin = classFactory(iface)
+        plugin.initGui()
+
+        layer = QgsVectorLayer("CircularStringZ?crs=EPSG:3857", "curve_ui", "memory")
+        f = QgsFeature(layer.fields())
+        f.setGeometry(QgsGeometry.fromWkt("CircularString Z (-10 0 0, 0 10 5, 10 0 10)"))
+        layer.dataProvider().addFeatures([f])
+        layer.selectAll()
+        layer.startEditing()
+
+        dock = plugin.dock_widget
+        dock._reset_default_columns()
+        dock.show()
+        dock.set_active_layer(layer)
+        dock.combo_scope.setCurrentIndex(dock.combo_scope.findData(dock.SCOPE_SELECTED))
+
+        self.assertTrue(dock.is_column_visible(VertexTableModel.COL_RADIUS))
+        self.assertEqual(dock._model.rowCount(), 3)
+
+        dock._set_target_axis_key("RADIUS")
+        dock.tabs.setCurrentIndex(0)
+        dock.combo_quick_op.setCurrentIndex(dock.combo_quick_op.findData("set"))
+        dock.spin_q_val1.setValue(20.0)
+        dock.combo_target_rows.setCurrentIndex(1)  # All listed rows
+        dock._on_preview()
+        self.assertIn(1, dock._preview_results)
+        self.assertNotIn(0, dock._preview_results)
+
+        dock._on_apply()
+        self.assertAlmostEqual(dock._model.record_at(1).radius, 20.0, places=5)
+
+        # Curve toolbar actions become visible on curved layers and enable when CurveVertex is selected
+        self.assertFalse(dock.btn_flip_arc.isHidden())
+        self.assertFalse(dock.btn_toggle_major_minor.isHidden())
+        dock.table.clearSelection()
+        self.assertFalse(dock.btn_flip_arc.isEnabled())
+        dock._select_table_rows([1])
+        self.assertTrue(dock.btn_flip_arc.isEnabled())
+        self.assertTrue(dock.btn_toggle_major_minor.isEnabled())
+
+        dock._on_flip_arc()
+        self.assertLess(dock._model.record_at(1).y, 0.0)
+
+        # After setting R=20, the arc is <180° (not a semicircle), so Major/Minor stays on the same side (y < 0)
+        y_minor_neg = dock._model.record_at(1).y
+        dock._select_table_rows([1])
+        dock._on_toggle_major_minor()
+        y_major_neg = dock._model.record_at(1).y
+        self.assertLess(y_major_neg, y_minor_neg)
+        self.assertAlmostEqual(dock._model.record_at(1).radius, 20.0, places=5)
+
+        layer.rollBack()
+        plugin.unload()
+        iface._canvas.deleteLater()
+        iface._main_window.deleteLater()
+        QtWidgets.QApplication.processEvents()
 
 
 if __name__ == "__main__":
