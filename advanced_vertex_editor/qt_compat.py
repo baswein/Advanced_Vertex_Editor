@@ -58,8 +58,6 @@ QDialog = QtWidgets.QDialog
 
 # Frequently used enum values
 DOCK_RIGHT = qt_enum(Qt, "DockWidgetArea", "RightDockWidgetArea")
-DOCK_LEFT = qt_enum(Qt, "DockWidgetArea", "LeftDockWidgetArea")
-ALL_DOCK_AREAS = qt_enum(Qt, "DockWidgetArea", "AllDockWidgetAreas")
 
 ITEM_ENABLED = qt_enum(Qt, "ItemFlag", "ItemIsEnabled")
 ITEM_SELECTABLE = qt_enum(Qt, "ItemFlag", "ItemIsSelectable")
@@ -71,10 +69,8 @@ ROLE_BACKGROUND = qt_enum(Qt, "ItemDataRole", "BackgroundRole")
 ROLE_FOREGROUND = qt_enum(Qt, "ItemDataRole", "ForegroundRole")
 ROLE_ALIGNMENT = qt_enum(Qt, "ItemDataRole", "TextAlignmentRole")
 ROLE_TOOLTIP = qt_enum(Qt, "ItemDataRole", "ToolTipRole")
-ROLE_FONT = qt_enum(Qt, "ItemDataRole", "FontRole")
 
 ALIGN_RIGHT = qt_enum(Qt, "AlignmentFlag", "AlignRight")
-ALIGN_LEFT = qt_enum(Qt, "AlignmentFlag", "AlignLeft")
 ALIGN_CENTER = qt_enum(Qt, "AlignmentFlag", "AlignCenter")
 ALIGN_VCENTER = qt_enum(Qt, "AlignmentFlag", "AlignVCenter")
 
@@ -95,8 +91,6 @@ TOOLBUTTON_INSTANT_POPUP = qt_enum(
 TOOLBUTTON_ICON_ONLY = qt_enum(Qt, "ToolButtonStyle", "ToolButtonIconOnly")
 TOOLBUTTON_TEXT_BESIDE_ICON = qt_enum(Qt, "ToolButtonStyle", "ToolButtonTextBesideIcon")
 TOOLBUTTON_TEXT_ONLY = qt_enum(Qt, "ToolButtonStyle", "ToolButtonTextOnly")
-ARROW_DOWN = qt_enum(Qt, "ArrowType", "DownArrow")
-ARROW_RIGHT = qt_enum(Qt, "ArrowType", "RightArrow")
 COMBO_MIN_CONTENTS_WITH_ICON = qt_enum(
     QtWidgets.QComboBox, "SizeAdjustPolicy", "AdjustToMinimumContentsLengthWithIcon"
 )
@@ -111,12 +105,9 @@ EDIT_DOUBLE_CLICK = qt_enum(QAbstractItemView, "EditTrigger", "DoubleClicked")
 EDIT_KEY_PRESSED = qt_enum(QAbstractItemView, "EditTrigger", "EditKeyPressed")
 
 RESIZE_INTERACTIVE = qt_enum(QHeaderView, "ResizeMode", "Interactive")
-RESIZE_TO_CONTENTS = qt_enum(QHeaderView, "ResizeMode", "ResizeToContents")
-RESIZE_STRETCH = qt_enum(QHeaderView, "ResizeMode", "Stretch")
 
 SIZE_EXPANDING = qt_enum(QSizePolicy, "Policy", "Expanding")
 SIZE_FIXED = qt_enum(QSizePolicy, "Policy", "Fixed")
-SIZE_PREFERRED = qt_enum(QSizePolicy, "Policy", "Preferred")
 
 MSG_YES = qt_enum(QMessageBox, "StandardButton", "Yes")
 MSG_NO = qt_enum(QMessageBox, "StandardButton", "No")

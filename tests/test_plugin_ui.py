@@ -632,6 +632,35 @@ class TestPluginUI(unittest.TestCase):
         self.assertIn("Expression error", err_msg)
         self.assertEqual(dock._selected_row_indices(), [4])
 
+        # Coincident vertices across features deduplicate so selected circles keep uniform size
+        f3 = QgsFeature(layer.fields())
+        f3.setGeometry(QgsGeometry.fromWkt("LineString Z (0 0 9, 10 0 9)"))
+        f3.setAttributes(["C"])
+        layer.dataProvider().addFeatures([f3])
+        dock.refresh_vertices()
+        dock.select_vertices_in_map_rect(QgsRectangle(-1, -1, 1, 1))
+        self.assertEqual(dock._selected_row_indices(), [0, 5])
+        # Unique coordinates: (0,0) [selected], (10,0), (20,0), (0,10), (10,10) -> 5 markers total
+        self.assertEqual(len(dock._markers), 5)
+        blue_markers = [m for m in dock._markers if m.color().getRgb()[:3] == (29, 78, 216)]
+        red_markers = [m for m in dock._markers if m.color().getRgb()[:3] == (220, 38, 38)]
+        self.assertEqual(len(blue_markers), 1)
+        self.assertEqual(len(red_markers), 4)
+        self.assertGreater(
+            blue_markers[0].boundingRect().width(), red_markers[0].boundingRect().width()
+        )
+        self.assertEqual(len({m.boundingRect().width() for m in red_markers}), 1)
+        self.assertEqual(blue_markers[0].fillColor().alpha(), 0)
+
+        # Selecting only one of the coincident (0, 0) vertices shows both blue and inner red hollow circles
+        dock._select_table_rows([0])
+        blue2 = [m for m in dock._markers if m.color().getRgb()[:3] == (29, 78, 216)]
+        red2 = [m for m in dock._markers if m.color().getRgb()[:3] == (220, 38, 38)]
+        self.assertEqual(len(blue2), 1)
+        self.assertEqual(len(red2), 5)
+
+        # Pending timers after unload should be safely ignored
+        dock._schedule_refresh()
         plugin.unload()
         iface._canvas.deleteLater()
         iface._main_window.deleteLater()

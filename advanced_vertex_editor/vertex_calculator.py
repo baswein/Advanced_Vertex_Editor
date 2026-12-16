@@ -25,7 +25,6 @@ from qgis.core import (
 from .qt_compat import qt_enum
 from .vertex_model import VertexRecord, _compute_ring_2d_distances
 
-LINE_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "LineGeometry")
 POLYGON_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PolygonGeometry")
 POINT_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PointGeometry")
 
@@ -59,89 +58,6 @@ VERTEX_VARIABLE_DESCRIPTIONS = [
     ("vertex_radius", "2D circular arc radius on curve midpoints (NULL if N/A)"),
     ("progress", "Normalized position along part/ring (0.0 to 1.0)"),
 ]
-
-
-def get_vertex_variable_descriptions() -> List[Tuple[str, str]]:
-    """Return vertex expression variable names with translated descriptions."""
-    return [
-        ("vertex_x", QtCore.QCoreApplication.translate("VertexCalculator", "Vertex X coordinate")),
-        ("vertex_y", QtCore.QCoreApplication.translate("VertexCalculator", "Vertex Y coordinate")),
-        (
-            "vertex_z",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Vertex Z coordinate (NULL if absent)"),
-        ),
-        (
-            "vertex_m",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Vertex M value (NULL if absent)"),
-        ),
-        (
-            "vertex_index",
-            QtCore.QCoreApplication.translate("VertexCalculator", "0-based vertex index within the part/ring"),
-        ),
-        (
-            "vertex_num",
-            QtCore.QCoreApplication.translate("VertexCalculator", "1-based vertex index within the part/ring"),
-        ),
-        (
-            "global_vertex_index",
-            QtCore.QCoreApplication.translate("VertexCalculator", "0-based vertex index across the feature"),
-        ),
-        (
-            "selection_index",
-            QtCore.QCoreApplication.translate(
-                "VertexCalculator", "0-based index within the targeted/selected vertices"
-            ),
-        ),
-        (
-            "selection_count",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Total number of targeted/selected vertices"),
-        ),
-        ("part_index", QtCore.QCoreApplication.translate("VertexCalculator", "0-based geometry part index")),
-        (
-            "ring_index",
-            QtCore.QCoreApplication.translate("VertexCalculator", "0-based ring index within the part"),
-        ),
-        (
-            "vertex_count",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Number of vertices in this part/ring"),
-        ),
-        (
-            "distance_from_start",
-            QtCore.QCoreApplication.translate(
-                "VertexCalculator", "Cumulative 2D distance from start of part/ring"
-            ),
-        ),
-        (
-            "total_length",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Total 2D length/perimeter of this part/ring"),
-        ),
-        (
-            "segment_length_prev",
-            QtCore.QCoreApplication.translate("VertexCalculator", "2D distance from the previous vertex"),
-        ),
-        (
-            "segment_length_next",
-            QtCore.QCoreApplication.translate("VertexCalculator", "2D distance to the next vertex"),
-        ),
-        (
-            "slope_behind",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Slope from previous vertex in % (NULL if N/A)"),
-        ),
-        (
-            "slope_ahead",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Slope toward next vertex in % (NULL if N/A)"),
-        ),
-        (
-            "vertex_radius",
-            QtCore.QCoreApplication.translate(
-                "VertexCalculator", "2D circular arc radius on curve midpoints (NULL if N/A)"
-            ),
-        ),
-        (
-            "progress",
-            QtCore.QCoreApplication.translate("VertexCalculator", "Normalized position along part/ring (0.0 to 1.0)"),
-        ),
-    ]
 
 
 def populate_vertex_scope(
