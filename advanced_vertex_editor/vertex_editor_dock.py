@@ -24,7 +24,6 @@ from qgis.gui import (
     QgsDoubleSpinBox,
     QgsExpressionLineEdit,
     QgsMapTool,
-    QgsMapToolEmitPoint,
     QgsRubberBand,
     QgsVertexMarker,
 )
@@ -66,6 +65,7 @@ from .qt_compat import (
     TOOLBUTTON_TEXT_BESIDE_ICON,
     TOOLBUTTON_TEXT_ONLY,
     exec_dialog,
+    plugin_icon,
     qt_enum,
     theme_icon,
 )
@@ -87,6 +87,7 @@ from .vertex_calculator import (
     compute_linear_interpolation,
     compute_quick_edit,
     delete_selected_vertices,
+    evaluate_expression_selection,
     flip_curve_arcs,
     insert_midpoint_vertices,
     insert_vertex_at_distance,
@@ -103,6 +104,7 @@ POINT_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PointGeometry")
 POLYGON_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PolygonGeometry")
 VECTOR_LAYER_TYPE = qt_enum(QgsMapLayer, "LayerType", "VectorLayer")
 MARKER_CIRCLE = qt_enum(QgsVertexMarker, "IconType", "ICON_CIRCLE")
+RB_ICON_CIRCLE = qt_enum(QgsRubberBand, "IconType", "ICON_CIRCLE")
 
 
 class _VertexExpressionContextGenerator(QgsExpressionContextGenerator):
@@ -118,12 +120,22 @@ class _VertexExpressionContextGenerator(QgsExpressionContextGenerator):
         return build_expression_context(layer=layer, rec=rec, feature=feat)
 
 
-class _VertexBoxSelectMapTool(QgsMapTool):
-    """Map tool allowing click or box-drag on canvas to select vertex rows in the table."""
+class _CanvasBoxSelectMapTool(QgsMapTool):
+    """Map tool allowing click or box-drag on canvas with configurable selection callback."""
 
-    def __init__(self, canvas, dock: "VertexEditorDockWidget"):
+    def __init__(
+        self,
+        canvas,
+        on_select,
+        border_color: QtGui.QColor,
+        fill_color: QtGui.QColor,
+        click_tol_px: float = 10.0,
+    ):
         super().__init__(canvas)
-        self._dock = dock
+        self._on_select = on_select
+        self._border_color = border_color
+        self._fill_color = fill_color
+        self._click_tol_px = float(click_tol_px)
         self._start_pos: Optional[QtCore.QPoint] = None
         self._dragging = False
         self._rubber_band: Optional[QgsRubberBand] = None
@@ -132,7 +144,11 @@ class _VertexBoxSelectMapTool(QgsMapTool):
     def _clear_band(self):
         if self._rubber_band is not None:
             try:
+                self._rubber_band.reset(POLYGON_GEOMETRY)
+                self._rubber_band.hide()
                 self.canvas().scene().removeItem(self._rubber_band)
+                if self.canvas().viewport() is not None:
+                    self.canvas().viewport().update()
             except Exception:
                 pass
             self._rubber_band = None
@@ -144,8 +160,8 @@ class _VertexBoxSelectMapTool(QgsMapTool):
         self._dragging = False
         self._clear_band()
         rb = QgsRubberBand(self.canvas(), POLYGON_GEOMETRY)
-        rb.setColor(QtGui.QColor(37, 99, 235, 180))
-        rb.setFillColor(QtGui.QColor(59, 130, 246, 40))
+        rb.setColor(self._border_color)
+        rb.setFillColor(self._fill_color)
         rb.setWidth(1)
         rb.setLineStyle(PEN_DASH)
         self._rubber_band = rb
@@ -165,18 +181,19 @@ class _VertexBoxSelectMapTool(QgsMapTool):
             self._rubber_band.addPoint(QgsPointXY(rect.xMaximum(), rect.yMaximum()), False)
             self._rubber_band.addPoint(QgsPointXY(rect.xMinimum(), rect.yMaximum()), False)
             self._rubber_band.addPoint(QgsPointXY(rect.xMinimum(), rect.yMinimum()), True)
+            self._rubber_band.show()
 
     def canvasReleaseEvent(self, event):
         if event.button() != LEFT_BUTTON or self._start_pos is None:
             return
         end_pos = event.pos()
-        if self._dragging:
+        is_drag = self._dragging
+        pt = self.toMapCoordinates(end_pos)
+        if is_drag:
             p1 = self.toMapCoordinates(self._start_pos)
-            p2 = self.toMapCoordinates(end_pos)
-            rect = QgsRectangle(p1, p2)
+            rect = QgsRectangle(p1, pt)
         else:
-            pt = self.toMapCoordinates(end_pos)
-            tol = self.canvas().mapUnitsPerPixel() * 10.0
+            tol = max(1e-6, self.canvas().mapUnitsPerPixel() * self._click_tol_px)
             rect = QgsRectangle(pt.x() - tol, pt.y() - tol, pt.x() + tol, pt.y() + tol)
 
         self._start_pos = None
@@ -186,7 +203,13 @@ class _VertexBoxSelectMapTool(QgsMapTool):
         mods = event.modifiers()
         add_mode = bool(mods & MOD_SHIFT)
         toggle_mode = bool(mods & MOD_CTRL)
-        self._dock.select_vertices_in_map_rect(rect, add_mode=add_mode, toggle_mode=toggle_mode)
+        self._on_select(
+            rect,
+            is_drag=is_drag,
+            point=pt,
+            add_mode=add_mode,
+            toggle_mode=toggle_mode,
+        )
 
     def deactivate(self):
         self._start_pos = None
@@ -211,16 +234,16 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.canvas = iface.mapCanvas()
 
         self._layer: Optional[QgsVectorLayer] = None
-        self._picked_fid: Optional[int] = None
+        self._picked_fids: List[int] = []
         self._feature_map: Dict[int, QgsFeature] = {}
         self._preview_results: Dict[int, Tuple[str, Optional[float], Optional[str]]] = {}
         self._preview_axis: Optional[str] = None
         self._refresh_pending = False
 
         self._markers: List[QgsVertexMarker] = []
-        self._rubber_band: Optional[QgsRubberBand] = None
-        self._pick_tool: Optional[QgsMapToolEmitPoint] = None
-        self._box_select_tool: Optional[_VertexBoxSelectMapTool] = None
+        self._rubber_bands: List[QgsRubberBand] = []
+        self._pick_tool: Optional[_CanvasBoxSelectMapTool] = None
+        self._box_select_tool: Optional[_CanvasBoxSelectMapTool] = None
         self._prev_map_tool = None
 
         self._native_table: Optional[QtWidgets.QTableView] = None
@@ -228,6 +251,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self._native_sel_model: Optional[QtCore.QItemSelectionModel] = None
         self._syncing_from_native = False
         self._saved_calc_height = 240
+        self._last_select_expr = ""
         self._col_visibility: Dict[int, Optional[bool]] = self._load_column_preferences()
         self._col_actions: Dict[int, QAction] = {}
 
@@ -274,7 +298,10 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         btn = QtWidgets.QToolButton(self)
         btn.setAutoRaise(True)
         btn.setIconSize(self._qgis_icon_size())
-        icon = theme_icon(icon_name)
+        if icon_name.startswith("plugin:"):
+            icon = plugin_icon(icon_name[len("plugin:"):])
+        else:
+            icon = theme_icon(icon_name)
         if not icon.isNull():
             btn.setIcon(icon)
         btn.setText(text)
@@ -337,17 +364,9 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             self.tr("Reload features and vertices from the active layer"),
         )
 
-        self.spin_precision = QtWidgets.QSpinBox()
-        self.spin_precision.setRange(0, 10)
-        self.spin_precision.setValue(6)
-        self.spin_precision.setPrefix(self.tr("Dec: "))
-        self.spin_precision.setFixedWidth(74)
-        self.spin_precision.setToolTip(self.tr("Coordinate display decimal places"))
-
         top_row.addWidget(self.lbl_layer, 1)
         top_row.addWidget(self.btn_toggle_edit)
         top_row.addWidget(self.btn_refresh)
-        top_row.addWidget(self.spin_precision)
         root.addLayout(top_row)
 
         # --- Line 2: Feature Selection / Loading Tools ---
@@ -359,7 +378,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.combo_scope.setToolTip(
             self.tr("Feature scope: choose which features from the active layer are loaded into the table")
         )
-        self.combo_scope.addItem(self.tr("Right-Clicked / Picked Feature"), self.SCOPE_PICKED)
+        self.combo_scope.addItem(self.tr("Feature Select / Right-Clicked"), self.SCOPE_PICKED)
         self.combo_scope.addItem(self.tr("Selected Features"), self.SCOPE_SELECTED)
         self.combo_scope.addItem(
             self.tr("All Features (max {0} verts)").format(MAX_ALL_FEATURES_VERTICES),
@@ -367,15 +386,15 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         )
 
         self.btn_pick_feature = self._make_icon_btn(
-            "mActionIdentify.svg",
-            self.tr("Pick"),
-            self.tr("Feature tool: click or right-click a feature on the map to load its vertices into the table"),
+            "plugin:feature_select.svg",
+            self.tr("Feature Select"),
+            self.tr("Feature select tool: click or drag a box on the map to load feature(s) into the table (Shift=add, Ctrl/Cmd=toggle)"),
             checkable=True,
             text_beside_icon=True,
         )
 
         self.lbl_feature_count = QtWidgets.QLabel(self.tr("0 features"))
-        self.lbl_feature_count.setStyleSheet("color: palette(mid); font-size: 11px;")
+        self.lbl_feature_count.setStyleSheet("font-size: 11px;")
         self.lbl_feature_count.setToolTip(self.tr("Number of features currently loaded in the table"))
 
         scope_row.addWidget(self.combo_scope, 1)
@@ -396,11 +415,16 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
 
         tbl_toolbar = self._make_qgis_toolbar()
         self.btn_map_select = self._make_icon_btn(
-            "mActionSelectRectangle.svg",
-            self.tr("Map Sel"),
+            "plugin:vertex_select.svg",
+            self.tr("Vertex Select"),
             self.tr("Load feature(s) first before selecting vertices on the map"),
             checkable=True,
             text_beside_icon=True,
+        )
+        self.btn_sel_expr = self._make_icon_btn(
+            "mIconExpressionSelect.svg",
+            self.tr("Expr"),
+            self.tr("Select loaded vertex rows matching a QGIS expression"),
         )
         self.btn_sel_all = self._make_icon_btn(
             "mActionSelectAll.svg",
@@ -424,7 +448,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         )
 
         self.lbl_vertex_count = QtWidgets.QLabel(self.tr("0/0 sel"))
-        self.lbl_vertex_count.setStyleSheet("color: palette(mid); font-size: 11px; padding: 0 4px;")
+        self.lbl_vertex_count.setStyleSheet("font-size: 11px; padding: 0 4px;")
         self.lbl_vertex_count.setToolTip(self.tr("Selected vertices / loaded vertices"))
 
         self.chk_sync_native = QtWidgets.QCheckBox(self.tr("Sync"))
@@ -436,7 +460,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.btn_columns = self._make_icon_btn(
             "mActionOptions.svg",
             self.tr("Columns"),
-            self.tr("Choose which vertex columns are visible in the table"),
+            self.tr("Choose visible columns and coordinate decimal precision"),
             text_beside_icon=True,
         )
         self.btn_columns.setPopupMode(TOOLBUTTON_INSTANT_POPUP)
@@ -447,6 +471,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         spacer_top.setSizePolicy(SIZE_EXPANDING, SIZE_FIXED)
 
         tbl_toolbar.addWidget(self.btn_map_select)
+        tbl_toolbar.addWidget(self.btn_sel_expr)
         tbl_toolbar.addSeparator()
         tbl_toolbar.addWidget(self.btn_sel_all)
         tbl_toolbar.addWidget(self.btn_sel_invert)
@@ -498,7 +523,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.lbl_empty_hint = QtWidgets.QLabel(
             self.tr(
                 "Right-click on a feature to show its vertices\n"
-                "(using QGIS's Vertex Tool or the Pick button above)."
+                "(using QGIS's Vertex Tool or Feature Select above)."
             )
         )
         self.lbl_empty_hint.setFrameShape(FRAME_STYLED_PANEL)
@@ -793,6 +818,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self.btn_refresh.clicked.connect(self.refresh_vertices)
         self.spin_precision.valueChanged.connect(self._model.set_precision)
 
+        self.btn_sel_expr.clicked.connect(self._on_select_by_expression)
         self.btn_sel_all.clicked.connect(self.table.selectAll)
         self.btn_sel_invert.clicked.connect(self._invert_selection)
         self.btn_sel_clear.clicked.connect(self.table.clearSelection)
@@ -1071,7 +1097,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                     v.y(), y, rel_tol=1e-7, abs_tol=1e-5
                 ):
                     if (
-                        self._picked_fid == feat.id()
+                        feat.id() in self._picked_fids
                         and self.combo_scope.currentData() == self.SCOPE_PICKED
                         and self._model.rowCount() > 0
                     ):
@@ -1136,6 +1162,125 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         if final_rows:
             self.table.scrollTo(self._model.index(final_rows[0], 0))
 
+    def select_vertices_by_expression(
+        self, expression_text: str, mode: str = "replace"
+    ) -> Tuple[bool, str]:
+        """Select vertex rows matching a QGIS expression using replace/add/remove/intersect."""
+        records = self._model.records()
+        if not records:
+            msg = self.tr("Load feature vertices first before selecting by expression.")
+            self._set_status(msg, warn=True)
+            return False, msg
+
+        expr_clean = (expression_text or "").strip()
+        if not expr_clean:
+            msg = self.tr("Enter a QGIS expression first.")
+            self._set_status(msg, error=True)
+            return False, msg
+
+        self._last_select_expr = expr_clean
+        matched, err = evaluate_expression_selection(
+            layer=self._layer,
+            records=records,
+            feature_map=self._feature_map,
+            expression_text=expr_clean,
+        )
+        if err:
+            msg = self.tr("Expression error: {0}").format(err)
+            self._set_status(msg, error=True)
+            return False, msg
+
+        existing = set(self._selected_row_indices())
+        matched_set = set(matched)
+        if mode == "add":
+            final_rows = sorted(existing | matched_set)
+        elif mode == "remove":
+            final_rows = sorted(existing - matched_set)
+        elif mode == "intersect":
+            final_rows = sorted(existing & matched_set)
+        else:
+            final_rows = sorted(matched_set)
+
+        self._select_table_rows(final_rows, add_mode=False, toggle_mode=False)
+        msg = self.tr("Expression matched {0} vertex(es); {1} row(s) selected.").format(
+            len(matched_set), len(final_rows)
+        )
+        self._set_status(msg)
+        return True, msg
+
+    def _on_select_by_expression(self):
+        if self._model.rowCount() == 0:
+            self._set_status(self.tr("Load feature vertices first before selecting by expression."), warn=True)
+            return
+
+        dlg = QtWidgets.QDialog(self)
+        dlg.setWindowTitle(self.tr("Select Vertices by Expression"))
+        dlg.resize(460, 180)
+        layout = QtWidgets.QVBoxLayout(dlg)
+
+        preset_row = QtWidgets.QHBoxLayout()
+        preset_row.addWidget(QtWidgets.QLabel(self.tr("Example:"), dlg))
+        combo_preset = QtWidgets.QComboBox(dlg)
+        combo_preset.addItem(self.tr("-- Choose example or enter below --"), "")
+        combo_preset.addItem(self.tr("Negative Z elevation (@vertex_z < 0)"), "@vertex_z < 0")
+        combo_preset.addItem(
+            self.tr("Endpoints (@vertex_index = 0 or @vertex_index = @vertex_count - 1)"),
+            "@vertex_index = 0 or @vertex_index = @vertex_count - 1",
+        )
+        combo_preset.addItem(self.tr("Steep slope ahead (> 5%)"), "abs(@slope_ahead) > 5")
+        combo_preset.addItem(self.tr("Curve midpoint vertices"), "@vertex_radius is not null")
+        combo_preset.addItem(
+            self.tr("Distance range (10..50)"),
+            "@distance_from_start >= 10 and @distance_from_start <= 50",
+        )
+        combo_preset.addItem(self.tr("Missing M value"), "@vertex_m is null")
+        preset_row.addWidget(combo_preset, 1)
+        layout.addLayout(preset_row)
+
+        expr_edit = QgsExpressionLineEdit(dlg)
+        expr_edit.setExpressionDialogTitle(self.tr("Select Vertices by Expression"))
+        expr_edit.registerExpressionContextGenerator(self._expr_ctx_generator)
+        if self._layer is not None:
+            expr_edit.setLayer(self._layer)
+        expr_edit.setExpression(self._last_select_expr or "@vertex_z < 0")
+        layout.addWidget(expr_edit)
+
+        combo_preset.currentIndexChanged.connect(
+            lambda: expr_edit.setExpression(combo_preset.currentData()) if combo_preset.currentData() else None
+        )
+
+        hint_lbl = QtWidgets.QLabel(
+            self.tr("Use @vertex_x, @vertex_y, @vertex_z, @vertex_m, @vertex_index, @distance_from_start, @slope_ahead, @vertex_radius, or layer fields."),
+            dlg,
+        )
+        hint_lbl.setWordWrap(True)
+        hint_lbl.setStyleSheet("font-size: 11px;")
+        layout.addWidget(hint_lbl)
+
+        mode_row = QtWidgets.QHBoxLayout()
+        mode_row.addWidget(QtWidgets.QLabel(self.tr("Selection:"), dlg))
+        combo_mode = QtWidgets.QComboBox(dlg)
+        combo_mode.addItem(self.tr("New selection"), "replace")
+        combo_mode.addItem(self.tr("Add to current selection"), "add")
+        combo_mode.addItem(self.tr("Remove from current selection"), "remove")
+        combo_mode.addItem(self.tr("Filter current selection"), "intersect")
+        mode_row.addWidget(combo_mode, 1)
+        layout.addLayout(mode_row)
+
+        buttons = QtWidgets.QDialogButtonBox(BTN_OK | BTN_CANCEL, dlg)
+        ok_btn = buttons.button(BTN_OK)
+        if ok_btn is not None:
+            ok_btn.setText(self.tr("Select Vertices"))
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        layout.addWidget(buttons)
+
+        if exec_dialog(dlg) == DIALOG_ACCEPTED:
+            self.select_vertices_by_expression(
+                expr_edit.expression(),
+                mode=str(combo_mode.currentData() or "replace"),
+            )
+
     # ------------------------------------------------------------------
     # Map vertex box/click selection tool
     # ------------------------------------------------------------------
@@ -1148,7 +1293,15 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                 self.btn_pick_feature.setChecked(False)
             self._prev_map_tool = self.canvas.mapTool()
             if self._box_select_tool is None:
-                self._box_select_tool = _VertexBoxSelectMapTool(self.canvas, self)
+                self._box_select_tool = _CanvasBoxSelectMapTool(
+                    self.canvas,
+                    lambda rect, is_drag, point, add_mode, toggle_mode: self.select_vertices_in_map_rect(
+                        rect, add_mode=add_mode, toggle_mode=toggle_mode
+                    ),
+                    border_color=QtGui.QColor(37, 99, 235, 180),
+                    fill_color=QtGui.QColor(59, 130, 246, 40),
+                    click_tol_px=10.0,
+                )
                 self._box_select_tool.deactivated.connect(self._on_map_select_deactivated)
             self.canvas.setMapTool(self._box_select_tool)
             self._set_status(
@@ -1157,7 +1310,10 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         else:
             if self._box_select_tool is not None and self.canvas.mapTool() is self._box_select_tool:
                 if self._prev_map_tool is not None:
-                    self.canvas.setMapTool(self._prev_map_tool)
+                    try:
+                        self.canvas.setMapTool(self._prev_map_tool)
+                    except RuntimeError:
+                        self.canvas.unsetMapTool(self._box_select_tool)
                 else:
                     self.canvas.unsetMapTool(self._box_select_tool)
             self._prev_map_tool = None
@@ -1338,10 +1494,11 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             self.btn_map_select.setChecked(False)
         self.btn_map_select.setEnabled(self._layer is not None and has_rows)
         self.btn_map_select.setToolTip(
-            self.tr("Vertex tool: click or drag a box on the map to select vertex rows among loaded features (Shift=add, Ctrl/Cmd=toggle)")
+            self.tr("Vertex select tool: click or drag a box on the map to select vertex rows among loaded features (Shift=add, Ctrl/Cmd=toggle)")
             if has_rows
             else self.tr("Load feature(s) first before selecting vertices on the map")
         )
+        self.btn_sel_expr.setEnabled(has_rows)
         self.btn_sel_all.setEnabled(has_rows)
         self.btn_sel_invert.setEnabled(has_rows)
         self.btn_sel_clear.setEnabled(has_rows)
@@ -1442,7 +1599,7 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                 )
                 return
         elif scope == self.SCOPE_PICKED:
-            if self._picked_fid is None:
+            if not self._picked_fids:
                 self._feature_map = {}
                 self._model.set_records([], editable=self._layer.isEditable())
                 self._clear_canvas_highlights()
@@ -1450,17 +1607,20 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                 self._update_action_buttons(self._layer.isEditable())
                 self._set_empty_hint(
                     self.tr(
-                        "Right-click on a feature to show its vertices\n"
-                        "(using QGIS's Vertex Tool or the Pick button above)."
+                        "Right-click or Feature Select feature(s) on the map to load their vertices\n"
+                        "(using QGIS's Vertex Tool or click/box-drag with Feature Select above)."
                     )
                 )
                 self._set_status(
-                    self.tr("Right-click a feature on the map (or click Pick) to load its vertices.")
+                    self.tr("Right-click a feature (or click/box-drag with Feature Select) to load its vertices.")
                 )
                 return
-            feat = self._layer.getFeature(self._picked_fid)
-            if feat.isValid():
-                features = [feat]
+            fetched = {
+                f.id(): f
+                for f in self._layer.getFeatures(QgsFeatureRequest().setFilterFids(self._picked_fids))
+                if f.isValid()
+            }
+            features = [fetched[fid] for fid in self._picked_fids if fid in fetched]
         else:
             req = QgsFeatureRequest()
             total_v = 0
@@ -1524,6 +1684,14 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
     # ------------------------------------------------------------------
     # Map feature picker
     # ------------------------------------------------------------------
+    @property
+    def _picked_fid(self) -> Optional[int]:
+        return self._picked_fids[0] if self._picked_fids else None
+
+    @_picked_fid.setter
+    def _picked_fid(self, fid: Optional[int]):
+        self._picked_fids = [] if fid is None else [fid]
+
     def _on_pick_toggled(self, active: bool):
         if active:
             if self._layer is None:
@@ -1533,18 +1701,32 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
                 self.btn_map_select.setChecked(False)
             self._prev_map_tool = self.canvas.mapTool()
             if self._pick_tool is None:
-                self._pick_tool = QgsMapToolEmitPoint(self.canvas)
-                self._pick_tool.canvasClicked.connect(self._on_canvas_clicked_pick)
+                self._pick_tool = _CanvasBoxSelectMapTool(
+                    self.canvas,
+                    lambda rect, is_drag, point, add_mode, toggle_mode: self._pick_features_in_map_rect(
+                        rect,
+                        is_drag=is_drag,
+                        click_point=point,
+                        add_mode=add_mode,
+                        toggle_mode=toggle_mode,
+                        switch_to_picked=True,
+                    ),
+                    border_color=QtGui.QColor(217, 119, 6, 200),
+                    fill_color=QtGui.QColor(245, 158, 11, 40),
+                    click_tol_px=14.0,
+                )
                 self._pick_tool.deactivated.connect(self._on_pick_tool_deactivated)
-            self._pick_tool.setCursor(CURSOR_CROSS)
             self.canvas.setMapTool(self._pick_tool)
             self._set_status(
-                self.tr("Click or right-click a feature on the map canvas to load its vertices.")
+                self.tr("Click or drag a rectangle on the map to load feature(s) (Shift=add, Ctrl/Cmd=toggle).")
             )
         else:
             if self._pick_tool is not None and self.canvas.mapTool() is self._pick_tool:
                 if self._prev_map_tool is not None:
-                    self.canvas.setMapTool(self._prev_map_tool)
+                    try:
+                        self.canvas.setMapTool(self._prev_map_tool)
+                    except RuntimeError:
+                        self.canvas.unsetMapTool(self._pick_tool)
                 else:
                     self.canvas.unsetMapTool(self._pick_tool)
             self._prev_map_tool = None
@@ -1555,43 +1737,85 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             self.btn_pick_feature.setChecked(False)
             self.btn_pick_feature.blockSignals(False)
 
-    def _on_canvas_clicked_pick(self, point: QgsPointXY, button):
-        self._pick_feature_at_map_point(point, switch_to_picked=True)
-
     def _pick_feature_at_map_point(self, point: QgsPointXY, switch_to_picked: bool = True) -> bool:
         if self._layer is None:
             return False
         tol = max(1e-6, self.canvas.mapUnitsPerPixel() * 14.0) if self.canvas is not None else 1e-4
         canvas_rect = QgsRectangle(point.x() - tol, point.y() - tol, point.x() + tol, point.y() + tol)
-        layer_rect = canvas_rect
-        layer_pt = point
+        return self._pick_features_in_map_rect(
+            canvas_rect,
+            is_drag=False,
+            click_point=point,
+            switch_to_picked=switch_to_picked,
+        )
+
+    def _pick_features_in_map_rect(
+        self,
+        map_rect: QgsRectangle,
+        is_drag: bool = True,
+        click_point: Optional[QgsPointXY] = None,
+        add_mode: bool = False,
+        toggle_mode: bool = False,
+        switch_to_picked: bool = True,
+    ) -> bool:
+        if self._layer is None:
+            return False
+
+        layer_rect = map_rect
+        layer_pt = click_point
         xform = self._canvas_to_layer_xform()
         if xform is not None:
             try:
-                layer_rect = xform.transformBoundingBox(canvas_rect)
-                layer_pt = xform.transform(point)
+                layer_rect = xform.transformBoundingBox(map_rect)
+                if click_point is not None:
+                    layer_pt = xform.transform(click_point)
             except Exception:
                 pass
 
-        click_geom = QgsGeometry.fromPointXY(layer_pt)
-        best_feat = None
-        best_dist = None
+        candidates: List[QgsFeature] = []
         for feat in self._layer.getFeatures(QgsFeatureRequest().setFilterRect(layer_rect)):
             geom = feat.geometry()
             if geom is None or geom.isNull() or geom.isEmpty():
                 continue
-            if not geom.intersects(layer_rect):
-                continue
-            dist = geom.distance(click_geom)
-            if best_dist is None or dist < best_dist:
-                best_dist = dist
-                best_feat = feat
+            if geom.intersects(layer_rect):
+                candidates.append(feat)
 
-        if best_feat is None:
-            self._set_status(self.tr("No feature found at clicked location."), warn=True)
+        if not candidates:
+            if not add_mode and not toggle_mode:
+                msg = (
+                    self.tr("No features found in selection box.")
+                    if is_drag
+                    else self.tr("No feature found at clicked location.")
+                )
+                self._set_status(msg, warn=True)
             return False
 
-        self._picked_fid = best_feat.id()
+        if is_drag or layer_pt is None:
+            matched_fids = sorted(feat.id() for feat in candidates)
+        else:
+            click_geom = QgsGeometry.fromPointXY(layer_pt)
+            best_feat = min(candidates, key=lambda f: f.geometry().distance(click_geom))
+            matched_fids = [best_feat.id()]
+
+        if add_mode:
+            existing = set(self._picked_fids)
+            updated = list(self._picked_fids)
+            for fid in matched_fids:
+                if fid not in existing:
+                    updated.append(fid)
+                    existing.add(fid)
+            self._picked_fids = updated
+        elif toggle_mode:
+            matched_set = set(matched_fids)
+            existing = set(self._picked_fids)
+            updated = [fid for fid in self._picked_fids if fid not in matched_set]
+            for fid in matched_fids:
+                if fid not in existing:
+                    updated.append(fid)
+            self._picked_fids = updated
+        else:
+            self._picked_fids = matched_fids
+
         if switch_to_picked:
             idx_picked = self.combo_scope.findData(self.SCOPE_PICKED)
             if idx_picked >= 0 and self.combo_scope.currentIndex() != idx_picked:
@@ -1687,6 +1911,22 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             self._col_actions[col] = act
 
         menu.addSeparator()
+        dec_container = QtWidgets.QWidget(menu)
+        dec_layout = QtWidgets.QHBoxLayout(dec_container)
+        dec_layout.setContentsMargins(8, 4, 8, 4)
+        dec_layout.setSpacing(6)
+        lbl_dec = QtWidgets.QLabel(self.tr("Decimals:"), dec_container)
+        self.spin_precision = QtWidgets.QSpinBox(dec_container)
+        self.spin_precision.setRange(0, 10)
+        self.spin_precision.setValue(6)
+        self.spin_precision.setToolTip(self.tr("Coordinate display decimal places"))
+        dec_layout.addWidget(lbl_dec)
+        dec_layout.addWidget(self.spin_precision)
+        dec_action = QtWidgets.QWidgetAction(menu)
+        dec_action.setDefaultWidget(dec_container)
+        menu.addAction(dec_action)
+
+        menu.addSeparator()
         act_show_all = QAction(self.tr("Show All Columns"), menu)
         act_show_all.triggered.connect(self._show_all_columns)
         menu.addAction(act_show_all)
@@ -1756,16 +1996,21 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
     def _clear_canvas_highlights(self):
         for marker in self._markers:
             try:
+                marker.hide()
                 self.canvas.scene().removeItem(marker)
             except Exception:
                 pass
         self._markers.clear()
-        if self._rubber_band is not None:
+        for rb in self._rubber_bands:
             try:
-                self.canvas.scene().removeItem(self._rubber_band)
+                rb.reset(POINT_GEOMETRY)
+                rb.hide()
+                self.canvas.scene().removeItem(rb)
             except Exception:
                 pass
-            self._rubber_band = None
+        self._rubber_bands.clear()
+        if self.canvas is not None and self.canvas.viewport() is not None:
+            self.canvas.viewport().update()
 
     def _canvas_to_layer_xform(self) -> Optional[QgsCoordinateTransform]:
         if self._layer is None or self.canvas is None:
@@ -1795,55 +2040,59 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self._clear_canvas_highlights()
         if not self.isVisible() or self._layer is None:
             return
-        rows = self._selected_row_indices()
-        if not rows:
+        recs = self._model.records()
+        if not recs:
             return
 
+        selected_rows = set(self._selected_row_indices())
         xform = self._layer_to_canvas_xform()
 
-        points: List[QgsPointXY] = []
-        for row in rows:
-            rec = self._model.record_at(row)
-            if rec is None:
-                continue
+        unselected_pts: List[QgsPointXY] = []
+        selected_pts: List[QgsPointXY] = []
+        for row, rec in enumerate(recs):
             pt = QgsPointXY(rec.x, rec.y)
             if xform is not None:
                 try:
                     pt = xform.transform(pt)
                 except Exception:
                     pass
-            points.append(pt)
+            if row in selected_rows:
+                selected_pts.append(pt)
+            else:
+                unselected_pts.append(pt)
 
-        if not points:
-            return
-
-        if len(points) <= MAX_INDIVIDUAL_MARKERS:
-            last_idx = len(points) - 1
-            for idx, pt in enumerate(points):
-                m = QgsVertexMarker(self.canvas)
-                m.setCenter(pt)
-                if idx == 0 or idx == last_idx:
-                    m.setColor(QtGui.QColor(220, 38, 38))
-                    m.setFillColor(QtGui.QColor(254, 202, 202))
-                    m.setIconSize(11)
+        # Follow QGIS Vertex Editor styling: unselected vertices in red, selected in blue
+        groups = (
+            (unselected_pts, QtGui.QColor(220, 38, 38), QtGui.QColor(0, 0, 0, 0), 9, 6, 100.0),
+            (selected_pts, QtGui.QColor(29, 78, 216), QtGui.QColor(59, 130, 246, 210), 11, 8, 101.0),
+        )
+        for pts, stroke, fill, marker_size, rb_size, z_val in groups:
+            if not pts:
+                continue
+            if len(pts) <= MAX_INDIVIDUAL_MARKERS:
+                for pt in pts:
+                    m = QgsVertexMarker(self.canvas)
+                    m.setCenter(pt)
+                    m.setColor(stroke)
+                    m.setFillColor(fill)
+                    m.setIconSize(marker_size)
                     m.setPenWidth(2)
                     m.setIconType(MARKER_CIRCLE)
-                else:
-                    m.setColor(QtGui.QColor(217, 119, 6))
-                    m.setFillColor(QtGui.QColor(253, 224, 71))
-                    m.setIconSize(9)
-                    m.setPenWidth(2)
-                    m.setIconType(MARKER_CIRCLE)
-                self._markers.append(m)
-        else:
-            rb = QgsRubberBand(self.canvas, POINT_GEOMETRY)
-            rb.setColor(QtGui.QColor(217, 119, 6))
-            rb.setWidth(2)
-            rb.setIconSize(7)
-            for pt in points:
-                rb.addPoint(pt, False)
-            rb.updatePosition()
-            self._rubber_band = rb
+                    m.setZValue(z_val)
+                    self._markers.append(m)
+            else:
+                rb = QgsRubberBand(self.canvas, POINT_GEOMETRY)
+                rb.setColor(stroke)
+                rb.setWidth(2)
+                rb.setIcon(RB_ICON_CIRCLE)
+                rb.setIconSize(rb_size)
+                rb.setZValue(z_val)
+                last_idx = len(pts) - 1
+                for idx, pt in enumerate(pts):
+                    rb.addPoint(pt, idx == last_idx)
+                self._rubber_bands.append(rb)
+        if self.canvas is not None and self.canvas.viewport() is not None:
+            self.canvas.viewport().update()
 
     def _zoom_to_selected(self):
         if self._layer is None:
@@ -2331,6 +2580,12 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
             act_mm.setEnabled(editable and has_sel_curve)
 
         menu.addSeparator()
+        act_expr_sel = menu.addAction(
+            theme_icon("mIconExpressionSelect.svg"),
+            self.tr("Select by Expression..."),
+            self._on_select_by_expression,
+        )
+        act_expr_sel.setEnabled(has_rows)
         act_all = menu.addAction(
             theme_icon("mActionSelectAll.svg"), self.tr("Select All"), self.table.selectAll
         )

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Selection rectangle (amber dashed matching Feature Select rubber band) -->
+  <rect x="2" y="2" width="15" height="15" rx="1.5"
+        fill="#f59e0b" fill-opacity="0.18"
+        stroke="#d97706" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <!-- Highlighted vector feature (polygon/shape) -->
+  <polygon points="5,13 8,5 15,7 13,14"
+           fill="#fbbf24" stroke="#78350f" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- Selection pointer arrow -->
+  <polygon points="14,12 14,22 17,19.5 19,23 20.8,22 18.8,18.5 22,18.5"
+           fill="#ffffff" stroke="#0f172a" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """Compatibility helpers for PyQt5 (QGIS 3.x) and PyQt6 (QGIS 4.x)."""
 
+import os
+
 from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.core import QgsApplication
 
@@ -13,6 +15,17 @@ except AttributeError:
 def theme_icon(name: str) -> QtGui.QIcon:
     """Return a built-in QGIS theme icon by filename (e.g. 'mActionInvertSelection.svg')."""
     return QgsApplication.getThemeIcon(name)
+
+
+_ICONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
+
+
+def plugin_icon(name: str) -> QtGui.QIcon:
+    """Return a bundled plugin SVG/PNG icon from the plugin's icons directory."""
+    path = os.path.join(_ICONS_DIR, name)
+    if os.path.isfile(path):
+        return QtGui.QIcon(path)
+    return QtGui.QIcon()
 
 
 def exec_dialog(widget, *args):

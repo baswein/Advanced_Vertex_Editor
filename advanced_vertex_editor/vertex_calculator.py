@@ -7,6 +7,7 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from qgis.PyQt import QtCore
 from qgis.core import (
+    NULL,
     QgsCompoundCurve,
     QgsExpression,
     QgsExpressionContext,
@@ -386,6 +387,38 @@ def compute_linear_interpolation(
     return results
 
 
+def _prepare_vertex_expression(
+    layer: Optional[QgsVectorLayer],
+    records: Sequence[VertexRecord],
+    feature_map: Dict[int, QgsFeature],
+    ordered_rows: Sequence[int],
+    expression_text: str,
+) -> Tuple[Optional[QgsExpression], Optional[QgsExpressionContext], Optional[QgsExpressionContextScope], Optional[str]]:
+    """Parse and prepare a QGIS expression with vertex-variable scope."""
+    expr = QgsExpression(expression_text)
+    if expr.hasParserError():
+        return None, None, None, expr.parserErrorString()
+
+    first_rec = records[ordered_rows[0]]
+    ctx = build_expression_context(
+        layer=layer,
+        rec=first_rec,
+        feature=feature_map.get(first_rec.fid),
+        selection_index=0,
+        selection_count=len(ordered_rows),
+    )
+    if not expr.prepare(ctx):
+        err = (
+            expr.evalErrorString()
+            or expr.parserErrorString()
+            or QtCore.QCoreApplication.translate("VertexCalculator", "Failed to prepare expression")
+        )
+        return None, None, None, err
+
+    v_scope = ctx.scope(ctx.scopeCount() - 1)
+    return expr, ctx, v_scope, None
+
+
 def compute_expression_edit(
     layer: Optional[QgsVectorLayer],
     records: Sequence[VertexRecord],
@@ -404,26 +437,16 @@ def compute_expression_edit(
     if not ordered_rows:
         return results, None
 
-    expr = QgsExpression(expression_text)
-    if expr.hasParserError():
-        return results, expr.parserErrorString()
-
-    ctx = build_expression_context(
+    expr, ctx, v_scope, prep_err = _prepare_vertex_expression(
         layer=layer,
-        rec=records[ordered_rows[0]],
-        feature=feature_map.get(records[ordered_rows[0]].fid),
-        selection_index=0,
-        selection_count=len(ordered_rows),
+        records=records,
+        feature_map=feature_map,
+        ordered_rows=ordered_rows,
+        expression_text=expression_text,
     )
-    if not expr.prepare(ctx):
-        err = (
-            expr.evalErrorString()
-            or expr.parserErrorString()
-            or QtCore.QCoreApplication.translate("VertexCalculator", "Failed to prepare expression")
-        )
-        return results, err
+    if prep_err or expr is None or ctx is None or v_scope is None:
+        return results, prep_err
 
-    v_scope = ctx.scope(ctx.scopeCount() - 1)
     total_sel = len(ordered_rows)
 
     for sel_idx, row in enumerate(ordered_rows):
@@ -442,7 +465,7 @@ def compute_expression_edit(
                 or QtCore.QCoreApplication.translate("VertexCalculator", "Evaluation error"),
             )
             continue
-        if val is None:
+        if val is None or val == NULL:
             results[row] = (
                 axis,
                 None,
@@ -472,6 +495,50 @@ def compute_expression_edit(
         results[row] = (axis, num, None)
 
     return results, None
+
+
+def evaluate_expression_selection(
+    layer: Optional[QgsVectorLayer],
+    records: Sequence[VertexRecord],
+    feature_map: Dict[int, QgsFeature],
+    expression_text: str,
+    target_rows: Optional[Sequence[int]] = None,
+) -> Tuple[List[int], Optional[str]]:
+    """Return row indices whose vertex evaluates a QGIS expression as truthy."""
+    ordered_rows = list(range(len(records))) if target_rows is None else list(target_rows)
+    if not ordered_rows:
+        return [], None
+
+    expr, ctx, v_scope, prep_err = _prepare_vertex_expression(
+        layer=layer,
+        records=records,
+        feature_map=feature_map,
+        ordered_rows=ordered_rows,
+        expression_text=expression_text,
+    )
+    if prep_err or expr is None or ctx is None or v_scope is None:
+        return [], prep_err
+
+    matched: List[int] = []
+    total_rows = len(ordered_rows)
+    for idx, row in enumerate(ordered_rows):
+        rec = records[row]
+        feat = feature_map.get(rec.fid)
+        if feat is not None:
+            ctx.setFeature(feat)
+        populate_vertex_scope(v_scope, rec, selection_index=idx, selection_count=total_rows)
+
+        val = expr.evaluate(ctx)
+        if expr.hasEvalError():
+            err = (
+                expr.evalErrorString()
+                or QtCore.QCoreApplication.translate("VertexCalculator", "Evaluation error")
+            )
+            return [], err
+        if val is not None and val != NULL and bool(val):
+            matched.append(row)
+
+    return matched, None
 
 
 def apply_axis_updates(

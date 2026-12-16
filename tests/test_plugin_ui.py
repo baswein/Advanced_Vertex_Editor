@@ -80,6 +80,8 @@ class TestPluginUI(unittest.TestCase):
         layer.startEditing()
 
         dock = plugin.dock_widget
+        iface._main_window.resize(900, 700)
+        iface._main_window.show()
         dock.show()
         dock.set_active_layer(layer)
 
@@ -88,6 +90,11 @@ class TestPluginUI(unittest.TestCase):
         self.assertEqual(dock.table_stack.currentIndex(), 0)
         self.assertIn("Right-click", dock.lbl_empty_hint.text())
         self.assertFalse(dock.btn_map_select.isEnabled())
+        self.assertFalse(dock.btn_sel_expr.isEnabled())
+        self.assertEqual(dock.btn_pick_feature.text(), "Feature Select")
+        self.assertEqual(dock.btn_map_select.text(), "Vertex Select")
+        self.assertFalse(dock.btn_pick_feature.icon().isNull())
+        self.assertFalse(dock.btn_map_select.icon().isNull())
         self.assertEqual(dock.lbl_feature_count.text(), "0 features")
         self.assertEqual(dock.lbl_vertex_count.text(), "0/0 sel")
 
@@ -97,8 +104,24 @@ class TestPluginUI(unittest.TestCase):
         self.assertEqual(dock.table_stack.currentIndex(), 1)
         self.assertEqual(dock._model.rowCount(), 3)
         self.assertTrue(dock.btn_map_select.isEnabled())
+        self.assertTrue(dock.btn_sel_expr.isEnabled())
         self.assertEqual(dock.lbl_feature_count.text(), "1 feature")
         self.assertEqual(dock.lbl_vertex_count.text(), "0/3 sel")
+        self.assertNotIn("palette(mid)", dock.lbl_feature_count.styleSheet())
+        self.assertNotIn("palette(mid)", dock.lbl_vertex_count.styleSheet())
+        self.assertEqual(len(dock._markers), 3)
+        self.assertEqual(
+            [m.color().getRgb()[:3] for m in dock._markers],
+            [(220, 38, 38)] * 3,
+        )
+        # Decimal precision spinbox lives inside the Columns dropdown menu
+        widget_actions = [
+            a for a in dock._columns_menu.actions() if isinstance(a, QtWidgets.QWidgetAction)
+        ]
+        self.assertTrue(any(dock.spin_precision.parent() is a.defaultWidget() for a in widget_actions))
+        dock.spin_precision.setValue(2)
+        self.assertEqual(dock._model._coord_precision, 2)
+        dock.spin_precision.setValue(6)
 
         # Select all rows and preview Quick Edit (+5 on Z)
         dock.table.selectAll()
@@ -133,6 +156,8 @@ class TestPluginUI(unittest.TestCase):
         dock.select_vertices_in_map_rect(QgsRectangle(19, -1, 21, 1), add_mode=True)
         self.assertEqual(dock._selected_row_indices(), [1, 2])
         self.assertEqual(dock.lbl_vertex_count.text(), "2/3 sel")
+        marker_colors = sorted(m.color().getRgb()[:3] for m in dock._markers)
+        self.assertEqual(marker_colors, [(29, 78, 216), (29, 78, 216), (220, 38, 38)])
 
         # Collapsible Bulk Edit group box (QgsCollapsibleGroupBox) expands table and restores cleanly
         iface._main_window.resize(900, 700)
@@ -274,6 +299,19 @@ class TestPluginUI(unittest.TestCase):
         self.assertEqual(dock._picked_fid, fid2)
         self.assertEqual(dock._model.rowCount(), 2)
         self.assertEqual([r.z for r in dock._model.records()], [10.0, 20.0])
+
+        # Box-select loads all intersecting features, and toggle removes one
+        ok_box = dock._pick_features_in_map_rect(QgsRectangle(-5, -5, 105, 105), is_drag=True)
+        self.assertTrue(ok_box)
+        self.assertEqual(dock.lbl_feature_count.text(), "2 features")
+        self.assertEqual(dock._model.rowCount(), 4)
+        ok_toggle = dock._pick_features_in_map_rect(
+            QgsRectangle(-1, 99, 11, 101), is_drag=True, toggle_mode=True
+        )
+        self.assertTrue(ok_toggle)
+        self.assertEqual(dock.lbl_feature_count.text(), "1 feature")
+        self.assertEqual(dock._model.rowCount(), 2)
+        self.assertEqual([r.z for r in dock._model.records()], [1.0, 2.0])
 
         plugin.unload()
         iface._canvas.deleteLater()
@@ -426,6 +464,174 @@ class TestPluginUI(unittest.TestCase):
         self.assertAlmostEqual(dock._model.record_at(1).radius, 20.0, places=5)
 
         layer.rollBack()
+        plugin.unload()
+        iface._canvas.deleteLater()
+        iface._main_window.deleteLater()
+        QtWidgets.QApplication.processEvents()
+
+    def test_multi_round_box_pick_and_large_rubber_band_highlights(self):
+        from advanced_vertex_editor.qt_compat import LEFT_BUTTON
+        from advanced_vertex_editor.vertex_editor_dock import MAX_INDIVIDUAL_MARKERS
+
+        iface = _DummyIface()
+        plugin = classFactory(iface)
+        plugin.initGui()
+
+        layer = QgsVectorLayer("LineStringZ?crs=EPSG:3857", "multi_round", "memory")
+        f1 = QgsFeature(layer.fields())
+        f1.setGeometry(QgsGeometry.fromWkt("LineString Z (10 25 1, 50 25 2, 90 25 3)"))
+        f2 = QgsFeature(layer.fields())
+        f2.setGeometry(QgsGeometry.fromWkt("LineString Z (10 75 4, 50 75 5, 90 75 6)"))
+        layer.dataProvider().addFeatures([f1, f2])
+
+        dock = plugin.dock_widget
+        iface._main_window.resize(900, 700)
+        iface._main_window.setCentralWidget(iface._canvas)
+        iface._main_window.show()
+        iface._canvas.setExtent(QgsRectangle(0, 0, 100, 100))
+        dock.show()
+        dock.set_active_layer(layer)
+        QtWidgets.QApplication.processEvents()
+
+        def drag_on_canvas(pt1_map: QgsPointXY, pt2_map: QgsPointXY):
+            tool = iface._canvas.mapTool()
+            c1 = tool.toCanvasCoordinates(pt1_map)
+            c2 = tool.toCanvasCoordinates(pt2_map)
+            p1 = QtCore.QPoint(int(c1.x()), int(c1.y()))
+            p2 = QtCore.QPoint(int(c2.x()), int(c2.y()))
+            vp = iface._canvas.viewport()
+            no_mod = QtCore.Qt.KeyboardModifier(0)
+            no_btn = QtCore.Qt.MouseButton(0)
+            QtWidgets.QApplication.sendEvent(
+                vp,
+                QtGui.QMouseEvent(
+                    QtCore.QEvent.Type.MouseButtonPress,
+                    QtCore.QPointF(p1),
+                    QtCore.QPointF(vp.mapToGlobal(p1)),
+                    LEFT_BUTTON,
+                    LEFT_BUTTON,
+                    no_mod,
+                ),
+            )
+            QtWidgets.QApplication.sendEvent(
+                vp,
+                QtGui.QMouseEvent(
+                    QtCore.QEvent.Type.MouseMove,
+                    QtCore.QPointF(p2),
+                    QtCore.QPointF(vp.mapToGlobal(p2)),
+                    no_btn,
+                    LEFT_BUTTON,
+                    no_mod,
+                ),
+            )
+            QtWidgets.QApplication.sendEvent(
+                vp,
+                QtGui.QMouseEvent(
+                    QtCore.QEvent.Type.MouseButtonRelease,
+                    QtCore.QPointF(p2),
+                    QtCore.QPointF(vp.mapToGlobal(p2)),
+                    LEFT_BUTTON,
+                    no_btn,
+                    no_mod,
+                ),
+            )
+            QtWidgets.QApplication.processEvents()
+
+        # Round 1: Pick f1, then Map Sel round 1 (vertex 0) and round 2 (vertex 2)
+        dock.btn_pick_feature.setChecked(True)
+        drag_on_canvas(QgsPointXY(5, 15), QgsPointXY(95, 35))
+        self.assertEqual(dock.lbl_feature_count.text(), "1 feature")
+        self.assertEqual([m.color().getRgb()[:3] for m in dock._markers], [(220, 38, 38)] * 3)
+
+        dock.btn_map_select.setChecked(True)
+        drag_on_canvas(QgsPointXY(5, 20), QgsPointXY(15, 30))
+        self.assertEqual(dock._selected_row_indices(), [0])
+        self.assertEqual(
+            sorted(m.color().getRgb()[:3] for m in dock._markers),
+            [(29, 78, 216), (220, 38, 38), (220, 38, 38)],
+        )
+
+        drag_on_canvas(QgsPointXY(85, 20), QgsPointXY(95, 30))
+        self.assertEqual(dock._selected_row_indices(), [2])
+        self.assertEqual(
+            sorted(m.color().getRgb()[:3] for m in dock._markers),
+            [(29, 78, 216), (220, 38, 38), (220, 38, 38)],
+        )
+
+        # Round 2: Pick f2, then Map Sel again
+        dock.btn_pick_feature.setChecked(True)
+        drag_on_canvas(QgsPointXY(5, 65), QgsPointXY(95, 85))
+        self.assertEqual(dock.lbl_vertex_count.text(), "0/3 sel")
+        dock.btn_map_select.setChecked(True)
+        drag_on_canvas(QgsPointXY(45, 70), QgsPointXY(55, 80))
+        self.assertEqual(dock._selected_row_indices(), [1])
+        self.assertEqual(dock.lbl_vertex_count.text(), "1/3 sel")
+
+        # Large feature (> MAX_INDIVIDUAL_MARKERS) uses QgsRubberBand and actually renders points
+        big_pts = ", ".join(f"{10 + (i % 80)} {40 + (i // 80) * 2} 1" for i in range(MAX_INDIVIDUAL_MARKERS + 50))
+        f_big = QgsFeature(layer.fields())
+        f_big.setGeometry(QgsGeometry.fromWkt(f"LineString Z ({big_pts})"))
+        layer.dataProvider().addFeatures([f_big])
+        dock.combo_scope.setCurrentIndex(dock.combo_scope.findData(dock.SCOPE_ALL))
+        dock.table.clearSelection()
+        QtWidgets.QApplication.processEvents()
+        self.assertEqual(len(dock._rubber_bands), 1)
+        img = iface._canvas.grab().toImage()
+        red_px = sum(
+            1
+            for y in range(img.height())
+            for x in range(img.width())
+            if img.pixelColor(x, y).red() > 180 and img.pixelColor(x, y).blue() < 80
+        )
+        self.assertGreater(red_px, 0)
+
+        plugin.unload()
+        iface._canvas.deleteLater()
+        iface._main_window.deleteLater()
+        QtWidgets.QApplication.processEvents()
+
+    def test_select_vertices_by_expression_modes(self):
+        iface = _DummyIface()
+        plugin = classFactory(iface)
+        plugin.initGui()
+
+        layer = QgsVectorLayer("LineStringZ?crs=EPSG:3857&field=tag:string", "expr_sel", "memory")
+        f1 = QgsFeature(layer.fields())
+        f1.setGeometry(QgsGeometry.fromWkt("LineString Z (0 0 -2, 10 0 5, 20 0 -1)"))
+        f1.setAttributes(["A"])
+        f2 = QgsFeature(layer.fields())
+        f2.setGeometry(QgsGeometry.fromWkt("LineString Z (0 10 10, 10 10 20)"))
+        f2.setAttributes(["B"])
+        layer.dataProvider().addFeatures([f1, f2])
+
+        dock = plugin.dock_widget
+        iface._main_window.resize(900, 700)
+        iface._main_window.show()
+        dock.show()
+        dock.set_active_layer(layer)
+        dock.combo_scope.setCurrentIndex(dock.combo_scope.findData(dock.SCOPE_ALL))
+
+        ok, _ = dock.select_vertices_by_expression("@vertex_z < 0", mode="replace")
+        self.assertTrue(ok)
+        self.assertEqual(dock._selected_row_indices(), [0, 2])
+
+        ok_add, _ = dock.select_vertices_by_expression('"tag" = \'B\'', mode="add")
+        self.assertTrue(ok_add)
+        self.assertEqual(dock._selected_row_indices(), [0, 2, 3, 4])
+
+        ok_rem, _ = dock.select_vertices_by_expression("@vertex_index = 0", mode="remove")
+        self.assertTrue(ok_rem)
+        self.assertEqual(dock._selected_row_indices(), [2, 4])
+
+        ok_int, _ = dock.select_vertices_by_expression("@vertex_z > 0", mode="intersect")
+        self.assertTrue(ok_int)
+        self.assertEqual(dock._selected_row_indices(), [4])
+
+        ok_bad, err_msg = dock.select_vertices_by_expression("(@vertex_z +", mode="replace")
+        self.assertFalse(ok_bad)
+        self.assertIn("Expression error", err_msg)
+        self.assertEqual(dock._selected_row_indices(), [4])
+
         plugin.unload()
         iface._canvas.deleteLater()
         iface._main_window.deleteLater()
