@@ -21,10 +21,13 @@ from qgis.core import (
 )
 from qgis.gui import (
     QgsCollapsibleGroupBox,
+    QgsDockWidget,
     QgsDoubleSpinBox,
+    QgsExpressionBuilderDialog,
     QgsExpressionLineEdit,
     QgsMapTool,
     QgsRubberBand,
+    QgsSpinBox,
     QgsVertexMarker,
 )
 
@@ -217,7 +220,7 @@ class _CanvasBoxSelectMapTool(QgsMapTool):
         super().deactivate()
 
 
-class VertexEditorDockWidget(QtWidgets.QDockWidget):
+class VertexEditorDockWidget(QgsDockWidget):
     """Dockable companion Vertex Editor supporting bulk edits and field calculations."""
 
     SCOPE_SELECTED = "selected"
@@ -1204,76 +1207,53 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         self._set_status(msg)
         return True, msg
 
+    def _build_select_by_expression_dialog(
+        self,
+    ) -> Tuple[QgsExpressionBuilderDialog, QtWidgets.QComboBox]:
+        ctx = self._expr_ctx_generator.createExpressionContext()
+        dlg = QgsExpressionBuilderDialog(
+            self._layer,
+            self._last_select_expr or "@vertex_z < 0",
+            self,
+            "generic",
+            ctx,
+        )
+        dlg.setWindowTitle(self.tr("Select Vertices by Expression"))
+        dlg.setExpectedOutputFormat(self.tr("Boolean (true to select vertex)"))
+
+        mode_row_w = QtWidgets.QWidget(dlg)
+        mode_layout = QtWidgets.QHBoxLayout(mode_row_w)
+        mode_layout.setContentsMargins(0, 0, 0, 0)
+        mode_layout.addWidget(QtWidgets.QLabel(self.tr("Selection:"), mode_row_w))
+        combo_mode = QtWidgets.QComboBox(mode_row_w)
+        combo_mode.addItem(self.tr("New selection"), "replace")
+        combo_mode.addItem(self.tr("Add to current selection"), "add")
+        combo_mode.addItem(self.tr("Remove from current selection"), "remove")
+        combo_mode.addItem(self.tr("Filter current selection"), "intersect")
+        mode_layout.addWidget(combo_mode, 1)
+
+        grid = dlg.layout()
+        btn_box = dlg.findChild(QtWidgets.QDialogButtonBox)
+        if isinstance(grid, QtWidgets.QGridLayout):
+            btn_idx = grid.indexOf(btn_box) if btn_box is not None else -1
+            if btn_idx >= 0:
+                r, c, rs, cs = grid.getItemPosition(btn_idx)
+                grid.removeWidget(btn_box)
+                grid.addWidget(mode_row_w, r, 0, 1, max(1, cs))
+                grid.addWidget(btn_box, r + 1, c, rs, cs)
+            else:
+                grid.addWidget(mode_row_w, grid.rowCount(), 0)
+        return dlg, combo_mode
+
     def _on_select_by_expression(self):
         if self._model.rowCount() == 0:
             self._set_status(self.tr("Load feature vertices first before selecting by expression."), warn=True)
             return
 
-        dlg = QtWidgets.QDialog(self)
-        dlg.setWindowTitle(self.tr("Select Vertices by Expression"))
-        dlg.resize(460, 180)
-        layout = QtWidgets.QVBoxLayout(dlg)
-
-        preset_row = QtWidgets.QHBoxLayout()
-        preset_row.addWidget(QtWidgets.QLabel(self.tr("Example:"), dlg))
-        combo_preset = QtWidgets.QComboBox(dlg)
-        combo_preset.addItem(self.tr("-- Choose example or enter below --"), "")
-        combo_preset.addItem(self.tr("Negative Z elevation (@vertex_z < 0)"), "@vertex_z < 0")
-        combo_preset.addItem(
-            self.tr("Endpoints (@vertex_index = 0 or @vertex_index = @vertex_count - 1)"),
-            "@vertex_index = 0 or @vertex_index = @vertex_count - 1",
-        )
-        combo_preset.addItem(self.tr("Steep slope ahead (> 5%)"), "abs(@slope_ahead) > 5")
-        combo_preset.addItem(self.tr("Curve midpoint vertices"), "@vertex_radius is not null")
-        combo_preset.addItem(
-            self.tr("Distance range (10..50)"),
-            "@distance_from_start >= 10 and @distance_from_start <= 50",
-        )
-        combo_preset.addItem(self.tr("Missing M value"), "@vertex_m is null")
-        preset_row.addWidget(combo_preset, 1)
-        layout.addLayout(preset_row)
-
-        expr_edit = QgsExpressionLineEdit(dlg)
-        expr_edit.setExpressionDialogTitle(self.tr("Select Vertices by Expression"))
-        expr_edit.registerExpressionContextGenerator(self._expr_ctx_generator)
-        if self._layer is not None:
-            expr_edit.setLayer(self._layer)
-        expr_edit.setExpression(self._last_select_expr or "@vertex_z < 0")
-        layout.addWidget(expr_edit)
-
-        combo_preset.currentIndexChanged.connect(
-            lambda: expr_edit.setExpression(combo_preset.currentData()) if combo_preset.currentData() else None
-        )
-
-        hint_lbl = QtWidgets.QLabel(
-            self.tr("Use @vertex_x, @vertex_y, @vertex_z, @vertex_m, @vertex_index, @distance_from_start, @slope_ahead, @vertex_radius, or layer fields."),
-            dlg,
-        )
-        hint_lbl.setWordWrap(True)
-        hint_lbl.setStyleSheet("font-size: 11px;")
-        layout.addWidget(hint_lbl)
-
-        mode_row = QtWidgets.QHBoxLayout()
-        mode_row.addWidget(QtWidgets.QLabel(self.tr("Selection:"), dlg))
-        combo_mode = QtWidgets.QComboBox(dlg)
-        combo_mode.addItem(self.tr("New selection"), "replace")
-        combo_mode.addItem(self.tr("Add to current selection"), "add")
-        combo_mode.addItem(self.tr("Remove from current selection"), "remove")
-        combo_mode.addItem(self.tr("Filter current selection"), "intersect")
-        mode_row.addWidget(combo_mode, 1)
-        layout.addLayout(mode_row)
-
-        buttons = QtWidgets.QDialogButtonBox(BTN_OK | BTN_CANCEL, dlg)
-        ok_btn = buttons.button(BTN_OK)
-        if ok_btn is not None:
-            ok_btn.setText(self.tr("Select Vertices"))
-        buttons.accepted.connect(dlg.accept)
-        buttons.rejected.connect(dlg.reject)
-        layout.addWidget(buttons)
-
+        dlg, combo_mode = self._build_select_by_expression_dialog()
         if exec_dialog(dlg) == DIALOG_ACCEPTED:
             self.select_vertices_by_expression(
-                expr_edit.expression(),
+                dlg.expressionText(),
                 mode=str(combo_mode.currentData() or "replace"),
             )
 
@@ -1914,9 +1894,10 @@ class VertexEditorDockWidget(QtWidgets.QDockWidget):
         dec_layout.setContentsMargins(8, 4, 8, 4)
         dec_layout.setSpacing(6)
         lbl_dec = QtWidgets.QLabel(self.tr("Decimals:"), dec_container)
-        self.spin_precision = QtWidgets.QSpinBox(dec_container)
+        self.spin_precision = QgsSpinBox(dec_container)
         self.spin_precision.setRange(0, 10)
         self.spin_precision.setValue(6)
+        self.spin_precision.setShowClearButton(False)
         self.spin_precision.setToolTip(self.tr("Coordinate display decimal places"))
         dec_layout.addWidget(lbl_dec)
         dec_layout.addWidget(self.spin_precision)

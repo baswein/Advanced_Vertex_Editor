@@ -632,6 +632,18 @@ class TestPluginUI(unittest.TestCase):
         self.assertIn("Expression error", err_msg)
         self.assertEqual(dock._selected_row_indices(), [4])
 
+        # Native QGIS expression builder dialog + dock + spinbox types
+        from qgis.gui import QgsDockWidget, QgsExpressionBuilderDialog, QgsSpinBox
+
+        self.assertIsInstance(dock, QgsDockWidget)
+        self.assertIsInstance(dock.spin_precision, QgsSpinBox)
+        expr_dlg, mode_combo = dock._build_select_by_expression_dialog()
+        self.assertIsInstance(expr_dlg, QgsExpressionBuilderDialog)
+        expr_dlg.setExpressionText("@vertex_z < 0")
+        self.assertTrue(expr_dlg.expressionBuilder().isExpressionValid())
+        self.assertEqual(mode_combo.count(), 4)
+        expr_dlg.deleteLater()
+
         # Coincident vertices across features deduplicate so selected circles keep uniform size
         f3 = QgsFeature(layer.fields())
         f3.setGeometry(QgsGeometry.fromWkt("LineString Z (0 0 9, 10 0 9)"))

@@ -409,901 +409,855 @@
 </context><context>
     <name>VertexEditorDockWidget</name>
     <message>
-        <location filename="../vertex_editor_dock.py" line="229" />
+        <location filename="../vertex_editor_dock.py" line="232" />
         <source>Advanced Vertex Editor</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1440" />
-        <location filename="../vertex_editor_dock.py" line="333" />
+        <location filename="../vertex_editor_dock.py" line="1420" />
+        <location filename="../vertex_editor_dock.py" line="336" />
         <source>No vector layer active</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1458" />
-        <location filename="../vertex_editor_dock.py" line="341" />
+        <location filename="../vertex_editor_dock.py" line="1438" />
+        <location filename="../vertex_editor_dock.py" line="344" />
         <source>Edit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="342" />
+        <location filename="../vertex_editor_dock.py" line="345" />
         <source>Toggle editing on the active vector layer</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="349" />
+        <location filename="../vertex_editor_dock.py" line="352" />
         <source>Refresh</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="350" />
+        <location filename="../vertex_editor_dock.py" line="353" />
         <source>Reload features and vertices from the active layer</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="365" />
+        <location filename="../vertex_editor_dock.py" line="368" />
         <source>Feature scope: choose which features from the active layer are loaded into the table</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="367" />
+        <location filename="../vertex_editor_dock.py" line="370" />
         <source>Feature Select / Right-Clicked</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="368" />
+        <location filename="../vertex_editor_dock.py" line="371" />
         <source>Selected Features</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="370" />
+        <location filename="../vertex_editor_dock.py" line="373" />
         <source>All Features (max {0} verts)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="376" />
+        <location filename="../vertex_editor_dock.py" line="379" />
         <source>Feature Select</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="377" />
+        <location filename="../vertex_editor_dock.py" line="380" />
         <source>Feature select tool: click or drag a box on the map to load feature(s) into the table (Shift=add, Ctrl/Cmd=toggle)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="382" />
+        <location filename="../vertex_editor_dock.py" line="385" />
         <source>0 features</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="384" />
+        <location filename="../vertex_editor_dock.py" line="387" />
         <source>Number of features currently loaded in the table</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="405" />
+        <location filename="../vertex_editor_dock.py" line="408" />
         <source>Vertex Select</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1496" />
-        <location filename="../vertex_editor_dock.py" line="406" />
+        <location filename="../vertex_editor_dock.py" line="1476" />
+        <location filename="../vertex_editor_dock.py" line="409" />
         <source>Load feature(s) first before selecting vertices on the map</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="412" />
+        <location filename="../vertex_editor_dock.py" line="415" />
         <source>Expr</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="413" />
+        <location filename="../vertex_editor_dock.py" line="416" />
         <source>Select loaded vertex rows matching a QGIS expression</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="417" />
+        <location filename="../vertex_editor_dock.py" line="420" />
         <source>All</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="418" />
+        <location filename="../vertex_editor_dock.py" line="421" />
         <source>Select all loaded vertex rows in the table</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="422" />
+        <location filename="../vertex_editor_dock.py" line="425" />
         <source>Invert</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="423" />
+        <location filename="../vertex_editor_dock.py" line="426" />
         <source>Invert vertex row selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="630" />
-        <location filename="../vertex_editor_dock.py" line="427" />
+        <location filename="../vertex_editor_dock.py" line="633" />
+        <location filename="../vertex_editor_dock.py" line="430" />
         <source>Clear</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="428" />
+        <location filename="../vertex_editor_dock.py" line="431" />
         <source>Clear vertex row selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="432" />
+        <location filename="../vertex_editor_dock.py" line="435" />
         <source>Zoom</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="433" />
+        <location filename="../vertex_editor_dock.py" line="436" />
         <source>Pan/zoom map canvas to selected vertices</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="436" />
+        <location filename="../vertex_editor_dock.py" line="439" />
         <source>0/0 sel</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="438" />
+        <location filename="../vertex_editor_dock.py" line="441" />
         <source>Selected vertices / loaded vertices</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="440" />
+        <location filename="../vertex_editor_dock.py" line="443" />
         <source>Sync</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="443" />
+        <location filename="../vertex_editor_dock.py" line="446" />
         <source>Sync vertex row selection (and auto-load right-clicked features) from QGIS's native Vertex Tool / Vertex Editor</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="448" />
+        <location filename="../vertex_editor_dock.py" line="451" />
         <source>Columns</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="449" />
+        <location filename="../vertex_editor_dock.py" line="452" />
         <source>Choose visible columns and coordinate decimal precision</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="510" />
+        <location filename="../vertex_editor_dock.py" line="513" />
         <source>Right-click on a feature to show its vertices
 (using QGIS's Vertex Tool or Feature Select above).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="528" />
+        <location filename="../vertex_editor_dock.py" line="531" />
         <source>Midpoint</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="529" />
+        <location filename="../vertex_editor_dock.py" line="532" />
         <source>Insert midpoint vertex after each selected vertex</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="534" />
+        <location filename="../vertex_editor_dock.py" line="537" />
         <source>At Dist...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="535" />
+        <location filename="../vertex_editor_dock.py" line="538" />
         <source>Add a vertex at a specific 2D distance along the part/ring</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="540" />
+        <location filename="../vertex_editor_dock.py" line="543" />
         <source>Delete</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="541" />
+        <location filename="../vertex_editor_dock.py" line="544" />
         <source>Delete selected vertices (keeps valid minimum ring size)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="545" />
+        <location filename="../vertex_editor_dock.py" line="548" />
         <source>Reverse</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="546" />
+        <location filename="../vertex_editor_dock.py" line="549" />
         <source>Reverse vertex order of selected part(s)/ring(s)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="550" />
+        <location filename="../vertex_editor_dock.py" line="553" />
         <source>Flip Arc</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="551" />
+        <location filename="../vertex_editor_dock.py" line="554" />
         <source>Mirror selected circular arc(s) to the opposite side of the chord</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="556" />
+        <location filename="../vertex_editor_dock.py" line="559" />
         <source>Major/Minor</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="557" />
+        <location filename="../vertex_editor_dock.py" line="560" />
         <source>Toggle selected circular arc(s) between minor (&lt;180°) and major (&gt;180°)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="578" />
+        <location filename="../vertex_editor_dock.py" line="581" />
         <source>Bulk Edit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="596" />
+        <location filename="../vertex_editor_dock.py" line="599" />
         <source>Target:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="602" />
+        <location filename="../vertex_editor_dock.py" line="605" />
         <source>Slope Behind (%)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="603" />
+        <location filename="../vertex_editor_dock.py" line="606" />
         <source>Slope Ahead (%)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="604" />
+        <location filename="../vertex_editor_dock.py" line="607" />
         <source>Radius</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="608" />
+        <location filename="../vertex_editor_dock.py" line="611" />
         <source>Apply to:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="610" />
+        <location filename="../vertex_editor_dock.py" line="613" />
         <source>Selected rows</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="611" />
+        <location filename="../vertex_editor_dock.py" line="614" />
         <source>All listed rows</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="622" />
+        <location filename="../vertex_editor_dock.py" line="625" />
         <source>Quick Edit</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="623" />
+        <location filename="../vertex_editor_dock.py" line="626" />
         <source>Interpolate</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="624" />
+        <location filename="../vertex_editor_dock.py" line="627" />
         <source>Expression</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="629" />
+        <location filename="../vertex_editor_dock.py" line="632" />
         <source>Preview</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="631" />
+        <location filename="../vertex_editor_dock.py" line="634" />
         <source>Apply Changes</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="655" />
+        <location filename="../vertex_editor_dock.py" line="658" />
         <source>Ready.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="668" />
+        <location filename="../vertex_editor_dock.py" line="671" />
         <source>Operation:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="670" />
+        <location filename="../vertex_editor_dock.py" line="673" />
         <source>Set value (=)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="671" />
+        <location filename="../vertex_editor_dock.py" line="674" />
         <source>Add / Offset (+)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="672" />
+        <location filename="../vertex_editor_dock.py" line="675" />
         <source>Multiply (*)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="673" />
+        <location filename="../vertex_editor_dock.py" line="676" />
         <source>Round (decimals)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="674" />
+        <location filename="../vertex_editor_dock.py" line="677" />
         <source>Clamp (min / max)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="675" />
+        <location filename="../vertex_editor_dock.py" line="678" />
         <source>Copy from axis</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2206" />
-        <location filename="../vertex_editor_dock.py" line="678" />
+        <location filename="../vertex_editor_dock.py" line="2186" />
+        <location filename="../vertex_editor_dock.py" line="681" />
         <source>Value:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2199" />
-        <location filename="../vertex_editor_dock.py" line="684" />
+        <location filename="../vertex_editor_dock.py" line="2179" />
+        <location filename="../vertex_editor_dock.py" line="687" />
         <source>Max:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="702" />
+        <location filename="../vertex_editor_dock.py" line="705" />
         <source>Treat missing Z/M as 0</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="715" />
+        <location filename="../vertex_editor_dock.py" line="718" />
         <source>Method:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="717" />
+        <location filename="../vertex_editor_dock.py" line="720" />
         <source>By Distance Along Geometry</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="718" />
+        <location filename="../vertex_editor_dock.py" line="721" />
         <source>By Vertex Index (Uniform)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="722" />
+        <location filename="../vertex_editor_dock.py" line="725" />
         <source>Use first &amp; last selected vertex values</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="727" />
+        <location filename="../vertex_editor_dock.py" line="730" />
         <source>Start:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="734" />
+        <location filename="../vertex_editor_dock.py" line="737" />
         <source>End:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="743" />
+        <location filename="../vertex_editor_dock.py" line="746" />
         <source>Interpolate each feature / part / ring separately</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="757" />
+        <location filename="../vertex_editor_dock.py" line="760" />
         <source>Preset:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="759" />
+        <location filename="../vertex_editor_dock.py" line="762" />
         <source>-- Choose preset or enter below --</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="760" />
+        <location filename="../vertex_editor_dock.py" line="763" />
         <source>Offset Z (+1.0)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="762" />
+        <location filename="../vertex_editor_dock.py" line="765" />
         <source>Slope by distance (2%)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="764" />
+        <location filename="../vertex_editor_dock.py" line="767" />
         <source>Set M = distance from start</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="765" />
+        <location filename="../vertex_editor_dock.py" line="768" />
         <source>Set Z = progress (0..100)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="766" />
+        <location filename="../vertex_editor_dock.py" line="769" />
         <source>Round current Z (2 decimals)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="768" />
+        <location filename="../vertex_editor_dock.py" line="771" />
         <source>Sample raster DEM at vertex</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="775" />
+        <location filename="../vertex_editor_dock.py" line="778" />
         <source>Vertex Expression Calculator</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="782" />
+        <location filename="../vertex_editor_dock.py" line="785" />
         <source>Vertex vars: {0}, @distance_from_start, @total_length, @progress (click ε for all)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1077" />
+        <location filename="../vertex_editor_dock.py" line="1080" />
         <source>Synced {0} vertex row(s) from QGIS Vertex Editor.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1209" />
-        <location filename="../vertex_editor_dock.py" line="1167" />
+        <location filename="../vertex_editor_dock.py" line="1250" />
+        <location filename="../vertex_editor_dock.py" line="1170" />
         <source>Load feature vertices first before selecting by expression.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2283" />
-        <location filename="../vertex_editor_dock.py" line="1173" />
+        <location filename="../vertex_editor_dock.py" line="2263" />
+        <location filename="../vertex_editor_dock.py" line="1176" />
         <source>Enter a QGIS expression first.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2293" />
-        <location filename="../vertex_editor_dock.py" line="1185" />
+        <location filename="../vertex_editor_dock.py" line="2273" />
+        <location filename="../vertex_editor_dock.py" line="1188" />
         <source>Expression error: {0}</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1201" />
+        <location filename="../vertex_editor_dock.py" line="1204" />
         <source>Expression matched {0} vertex(es); {1} row(s) selected.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1237" />
-        <location filename="../vertex_editor_dock.py" line="1213" />
+        <location filename="../vertex_editor_dock.py" line="1221" />
         <source>Select Vertices by Expression</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1218" />
-        <source>Example:</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1220" />
-        <source>-- Choose example or enter below --</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1221" />
-        <source>Negative Z elevation (@vertex_z &lt; 0)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1223" />
-        <source>Endpoints (@vertex_index = 0 or @vertex_index = @vertex_count - 1)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1226" />
-        <source>Steep slope ahead (&gt; 5%)</source>
+        <location filename="../vertex_editor_dock.py" line="1222" />
+        <source>Boolean (true to select vertex)</source>
         <translation type="unfinished" />
     </message>
     <message>
         <location filename="../vertex_editor_dock.py" line="1227" />
-        <source>Curve midpoint vertices</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1229" />
-        <source>Distance range (10..50)</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1232" />
-        <source>Missing M value</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1249" />
-        <source>Use @vertex_x, @vertex_y, @vertex_z, @vertex_m, @vertex_index, @distance_from_start, @slope_ahead, @vertex_radius, or layer fields.</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1257" />
         <source>Selection:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1259" />
+        <location filename="../vertex_editor_dock.py" line="1229" />
         <source>New selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1260" />
+        <location filename="../vertex_editor_dock.py" line="1230" />
         <source>Add to current selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1261" />
+        <location filename="../vertex_editor_dock.py" line="1231" />
         <source>Remove from current selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1262" />
+        <location filename="../vertex_editor_dock.py" line="1232" />
         <source>Filter current selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1269" />
-        <source>Select Vertices</source>
-        <translation type="unfinished" />
-    </message>
-    <message>
-        <location filename="../vertex_editor_dock.py" line="1304" />
+        <location filename="../vertex_editor_dock.py" line="1284" />
         <source>Click or drag a rectangle on the map to select vertex rows (Shift=add, Ctrl/Cmd=toggle).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1330" />
+        <location filename="../vertex_editor_dock.py" line="1310" />
         <source>Load feature vertices first before selecting on map.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1348" />
+        <location filename="../vertex_editor_dock.py" line="1328" />
         <source>Selected {0} vertex row(s) from map.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1458" />
+        <location filename="../vertex_editor_dock.py" line="1438" />
         <source>Editing</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1468" />
+        <location filename="../vertex_editor_dock.py" line="1448" />
         <source>1 feature</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1468" />
+        <location filename="../vertex_editor_dock.py" line="1448" />
         <source>{0} features</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1472" />
+        <location filename="../vertex_editor_dock.py" line="1452" />
         <source>{0}/{1} sel</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1473" />
+        <location filename="../vertex_editor_dock.py" line="1453" />
         <source>Selected rows ({0})</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1474" />
+        <location filename="../vertex_editor_dock.py" line="1454" />
         <source>All listed rows ({0})</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1494" />
+        <location filename="../vertex_editor_dock.py" line="1474" />
         <source>Vertex select tool: click or drag a box on the map to select vertex rows among loaded features (Shift=add, Ctrl/Cmd=toggle)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1522" />
+        <location filename="../vertex_editor_dock.py" line="1502" />
         <source>Could not start editing on this layer.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1527" />
+        <location filename="../vertex_editor_dock.py" line="1507" />
         <source>Save Layer Edits</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1528" />
+        <location filename="../vertex_editor_dock.py" line="1508" />
         <source>Save pending edits to '{0}' before stopping editing?</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1537" />
+        <location filename="../vertex_editor_dock.py" line="1517" />
         <source>Commit failed: {0}</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1572" />
+        <location filename="../vertex_editor_dock.py" line="1552" />
         <source>Select a vector layer in the Layers panel to inspect and bulk edit vertices.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1574" />
+        <location filename="../vertex_editor_dock.py" line="1554" />
         <source>Select a vector layer to inspect and bulk edit vertices.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1589" />
+        <location filename="../vertex_editor_dock.py" line="1569" />
         <source>No features selected.
 Select feature(s) on the map, or right-click a feature with QGIS's Vertex Tool.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1595" />
+        <location filename="../vertex_editor_dock.py" line="1575" />
         <source>No features selected. Select feature(s) or right-click a feature.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1606" />
+        <location filename="../vertex_editor_dock.py" line="1586" />
         <source>Right-click or Feature Select feature(s) on the map to load their vertices
 (using QGIS's Vertex Tool or click/box-drag with Feature Select above).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1612" />
+        <location filename="../vertex_editor_dock.py" line="1592" />
         <source>Right-click a feature (or click/box-drag with Feature Select) to load its vertices.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1638" />
+        <location filename="../vertex_editor_dock.py" line="1618" />
         <source>Showing first {0} features (~{1} vertices limit).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1650" />
+        <location filename="../vertex_editor_dock.py" line="1630" />
         <source>No vertices found in the current feature scope.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1671" />
+        <location filename="../vertex_editor_dock.py" line="1651" />
         <source>Loaded {0} vertex(es) from {1} feature(s).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1677" />
+        <location filename="../vertex_editor_dock.py" line="1657" />
         <source>Loaded {0} vertex(es) from {1} feature(s) (click Edit to modify).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1719" />
+        <location filename="../vertex_editor_dock.py" line="1699" />
         <source>Click or drag a rectangle on the map to load feature(s) (Shift=add, Ctrl/Cmd=toggle).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1784" />
+        <location filename="../vertex_editor_dock.py" line="1764" />
         <source>No features found in selection box.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1786" />
+        <location filename="../vertex_editor_dock.py" line="1766" />
         <source>No feature found at clicked location.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2201" />
-        <location filename="../vertex_editor_dock.py" line="1916" />
+        <location filename="../vertex_editor_dock.py" line="2181" />
+        <location filename="../vertex_editor_dock.py" line="1896" />
         <source>Decimals:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1920" />
+        <location filename="../vertex_editor_dock.py" line="1901" />
         <source>Coordinate display decimal places</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1928" />
+        <location filename="../vertex_editor_dock.py" line="1909" />
         <source>Show All Columns</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="1932" />
+        <location filename="../vertex_editor_dock.py" line="1913" />
         <source>Reset Default Columns</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2176" />
+        <location filename="../vertex_editor_dock.py" line="2156" />
         <source>Note: Layer geometry type lacks {0}. Editing {0} promotes geometries in the edit buffer; some file formats (e.g. 2D Shapefile) may drop {0} when saved.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2196" />
+        <location filename="../vertex_editor_dock.py" line="2176" />
         <source>Source:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2198" />
+        <location filename="../vertex_editor_dock.py" line="2178" />
         <source>Min:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2245" />
+        <location filename="../vertex_editor_dock.py" line="2225" />
         <source>Select at least one row (or switch Apply to 'All listed rows').</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2254" />
+        <location filename="../vertex_editor_dock.py" line="2234" />
         <source>No curve midpoint vertices in the target rows.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2309" />
+        <location filename="../vertex_editor_dock.py" line="2289" />
         <source>No vertices matched the target scope.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2323" />
+        <location filename="../vertex_editor_dock.py" line="2303" />
         <source>Preview ready: {0} valid, {1} error(s) — hover ERR cells for details.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2330" />
+        <location filename="../vertex_editor_dock.py" line="2310" />
         <source>Preview ready for {0} vertex(es) on {1}. Click Apply Changes to commit.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2341" />
+        <location filename="../vertex_editor_dock.py" line="2321" />
         <source>Preview cleared.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2345" />
+        <location filename="../vertex_editor_dock.py" line="2325" />
         <source>Enable editing on the layer before applying changes.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2353" />
+        <location filename="../vertex_editor_dock.py" line="2333" />
         <source>No vertices to update.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2363" />
+        <location filename="../vertex_editor_dock.py" line="2343" />
         <source>Cannot apply: all {0} targeted vertex(es) produced errors.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2369" />
+        <location filename="../vertex_editor_dock.py" line="2349" />
         <source>Vertex {0} ({1})</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2390" />
+        <location filename="../vertex_editor_dock.py" line="2370" />
         <source>{0} ({1} skipped due to errors)</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2408" />
+        <location filename="../vertex_editor_dock.py" line="2388" />
         <source>Edit vertex {0}</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2413" />
+        <location filename="../vertex_editor_dock.py" line="2393" />
         <source>Updated vertex {0} to {1}.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2430" />
+        <location filename="../vertex_editor_dock.py" line="2410" />
         <source>Slope Behind</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2430" />
+        <location filename="../vertex_editor_dock.py" line="2410" />
         <source>Slope Ahead</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2432" />
+        <location filename="../vertex_editor_dock.py" line="2412" />
         <source>Updated {0} to {1:.3f}% ({2}).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2449" />
+        <location filename="../vertex_editor_dock.py" line="2429" />
         <source>Updated radius to {0:.4f} ({1}).</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2495" />
+        <location filename="../vertex_editor_dock.py" line="2475" />
         <source>Layer must be in edit mode.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2499" />
+        <location filename="../vertex_editor_dock.py" line="2479" />
         <source>Load feature vertices first.</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2510" />
+        <location filename="../vertex_editor_dock.py" line="2490" />
         <source>Add Vertex at Distance</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2518" />
+        <location filename="../vertex_editor_dock.py" line="2498" />
         <source>2D Distance:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2521" />
+        <location filename="../vertex_editor_dock.py" line="2501" />
         <source>From start of part/ring</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2522" />
+        <location filename="../vertex_editor_dock.py" line="2502" />
         <source>Offset from selected vertex</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2525" />
+        <location filename="../vertex_editor_dock.py" line="2505" />
         <source>Reference:</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2528" />
+        <location filename="../vertex_editor_dock.py" line="2508" />
         <source>Part/ring total 2D length: {0:.4f}</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2562" />
+        <location filename="../vertex_editor_dock.py" line="2542" />
         <source>Insert Midpoint</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2568" />
+        <location filename="../vertex_editor_dock.py" line="2548" />
         <source>Add Vertex at Distance...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2575" />
+        <location filename="../vertex_editor_dock.py" line="2555" />
         <source>Delete Selected Vertices</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2582" />
+        <location filename="../vertex_editor_dock.py" line="2562" />
         <source>Reverse Part / Ring Order</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2590" />
+        <location filename="../vertex_editor_dock.py" line="2570" />
         <source>Flip Arc Side</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2596" />
+        <location filename="../vertex_editor_dock.py" line="2576" />
         <source>Toggle Major / Minor Arc</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2604" />
+        <location filename="../vertex_editor_dock.py" line="2584" />
         <source>Select by Expression...</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2609" />
+        <location filename="../vertex_editor_dock.py" line="2589" />
         <source>Select All</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2613" />
+        <location filename="../vertex_editor_dock.py" line="2593" />
         <source>Invert Selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2617" />
+        <location filename="../vertex_editor_dock.py" line="2597" />
         <source>Clear Selection</source>
         <translation type="unfinished" />
     </message>
     <message>
-        <location filename="../vertex_editor_dock.py" line="2621" />
+        <location filename="../vertex_editor_dock.py" line="2601" />
         <source>Zoom to Selected</source>
         <translation type="unfinished" />
     </message>
