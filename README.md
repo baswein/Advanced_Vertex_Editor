@@ -19,7 +19,7 @@ Compatible with **QGIS 3.28+ (Qt5)** and **QGIS 4.x (Qt6)**.
 
 ## Installation
 
-- **From ZIP**: In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP** and select `advanced_vertex_editor.zip`.
+- **From ZIP**: In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP** and select `dist/advanced_vertex_editor-<version>.zip`.
 - **From source (macOS)**:
   ```bash
   make deploy4   # QGIS 4.x

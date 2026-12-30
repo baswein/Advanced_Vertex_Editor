@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: python -m pip install --upgrade ruff
+
+      - name: Run ruff lint and format checks
+        run: |
+          ruff check advanced_vertex_editor tests scripts
+          ruff format --check advanced_vertex_editor tests scripts
+
+      - name: Build and validate plugin package
+        run: |
+          mkdir -p dist
+          VERSION=$(sed -n 's/^version=//p' advanced_vertex_editor/metadata.txt | head -n 1)
+          cp LICENSE advanced_vertex_editor/LICENSE
+          zip -r "dist/advanced_vertex_editor-${VERSION}.zip" advanced_vertex_editor \
+            -x "*/__pycache__/*" "*.pyc" "*.pyo" "*/.DS_Store" "*.DS_Store" "*.ts"
+          rm -f advanced_vertex_editor/LICENSE
+          python - <<'PY'
+          import configparser
+          import glob
+          import zipfile
+
+          zips = glob.glob("dist/advanced_vertex_editor-*.zip")
+          assert len(zips) == 1, f"Expected single zip, found {zips}"
+          with zipfile.ZipFile(zips[0]) as zf:
+              names = zf.namelist()
+              assert all(n.startswith("advanced_vertex_editor/") for n in names), names
+              assert "advanced_vertex_editor/__init__.py" in names
+              assert "advanced_vertex_editor/metadata.txt" in names
+              assert "advanced_vertex_editor/LICENSE" in names
+              bad = [n for n in names if "__pycache__" in n or n.endswith((".pyc", ".pyo", ".ts", ".DS_Store"))]
+              assert not bad, f"Unexpected artifacts in zip: {bad}"
+              meta = zf.read("advanced_vertex_editor/metadata.txt").decode("utf-8")
+
+          cfg = configparser.ConfigParser()
+          cfg.read_string(meta)
+          required = [
+              "name",
+              "qgisMinimumVersion",
+              "qgisMaximumVersion",
+              "supportsQt6",
+              "version",
+              "description",
+              "about",
+              "author",
+              "email",
+              "license",
+              "homepage",
+              "repository",
+              "tracker",
+              "category",
+              "tags",
+              "icon",
+              "changelog",
+          ]
+          missing = [k for k in required if not cfg["general"].get(k)]
+          assert not missing, f"Missing metadata.txt keys: {missing}"
+          PY
