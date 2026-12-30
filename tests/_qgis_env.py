@@ -1,11 +1,17 @@
-# -*- coding: utf-8 -*-
 """Shared QgsApplication bootstrap for unit tests."""
 
 import atexit
 import os
+
 from qgis.core import QgsApplication
 
 _QGS_APP = None
+
+
+def _shutdown_qgis():
+    if _QGS_APP is not None:
+        _QGS_APP.processEvents()
+        _QGS_APP.exitQgis()
 
 
 def ensure_qgis():
@@ -15,5 +21,5 @@ def ensure_qgis():
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         _QGS_APP = QgsApplication([], False)
         _QGS_APP.initQgis()
-        atexit.register(_QGS_APP.exitQgis)
+        atexit.register(_shutdown_qgis)
     return QgsApplication.instance()

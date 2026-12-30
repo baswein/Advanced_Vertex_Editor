@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """QGIS Plugin entry point for Advanced Vertex Editor."""
 
 

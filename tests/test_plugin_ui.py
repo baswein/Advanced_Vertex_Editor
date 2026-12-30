@@ -1,13 +1,12 @@
-# -*- coding: utf-8 -*-
 """UI smoke tests for AdvancedVertexEditorPlugin and VertexEditorDockWidget."""
 
 import os
 import sys
 import unittest
 
-from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsRectangle, QgsVectorLayer
 from qgis.gui import QgsMapCanvas
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
@@ -16,6 +15,7 @@ for p in (TESTS_DIR, REPO_ROOT):
         sys.path.insert(0, p)
 
 from _qgis_env import ensure_qgis  # noqa: E402
+
 from advanced_vertex_editor import classFactory  # noqa: E402
 from advanced_vertex_editor.vertex_model import VertexTableModel  # noqa: E402
 
@@ -115,9 +115,7 @@ class TestPluginUI(unittest.TestCase):
             [(220, 38, 38)] * 3,
         )
         # Decimal precision spinbox lives inside the Columns dropdown menu
-        widget_actions = [
-            a for a in dock._columns_menu.actions() if isinstance(a, QtWidgets.QWidgetAction)
-        ]
+        widget_actions = [a for a in dock._columns_menu.actions() if isinstance(a, QtWidgets.QWidgetAction)]
         self.assertTrue(any(dock.spin_precision.parent() is a.defaultWidget() for a in widget_actions))
         dock.spin_precision.setValue(2)
         self.assertEqual(dock._model._coord_precision, 2)
@@ -135,6 +133,8 @@ class TestPluginUI(unittest.TestCase):
 
         # Apply changes
         dock._on_apply()
+        QtWidgets.QApplication.processEvents()
+        self.assertIn("Updated", dock.lbl_status.text())
         feat = next(layer.getFeatures())
         self.assertEqual([v.z() for v in feat.geometry().vertices()], [15.0, 25.0, 35.0])
 
@@ -260,9 +260,7 @@ class TestPluginUI(unittest.TestCase):
         sel = QtCore.QItemSelection()
         sel.select(native_model.index(0, 0), native_model.index(0, 2))
         sel.select(native_model.index(2, 0), native_model.index(2, 2))
-        native_table.selectionModel().select(
-            sel, QtCore.QItemSelectionModel.SelectionFlag.ClearAndSelect
-        )
+        native_table.selectionModel().select(sel, QtCore.QItemSelectionModel.SelectionFlag.ClearAndSelect)
         QtWidgets.QApplication.processEvents()
 
         self.assertEqual(dock._model.rowCount(), 3)
@@ -305,9 +303,7 @@ class TestPluginUI(unittest.TestCase):
         self.assertTrue(ok_box)
         self.assertEqual(dock.lbl_feature_count.text(), "2 features")
         self.assertEqual(dock._model.rowCount(), 4)
-        ok_toggle = dock._pick_features_in_map_rect(
-            QgsRectangle(-1, 99, 11, 101), is_drag=True, toggle_mode=True
-        )
+        ok_toggle = dock._pick_features_in_map_rect(QgsRectangle(-1, 99, 11, 101), is_drag=True, toggle_mode=True)
         self.assertTrue(ok_toggle)
         self.assertEqual(dock.lbl_feature_count.text(), "1 feature")
         self.assertEqual(dock._model.rowCount(), 2)
@@ -320,11 +316,15 @@ class TestPluginUI(unittest.TestCase):
 
     def test_translation_loading_and_ui_strings(self):
         import tempfile
+        from unittest import mock
+
         from advanced_vertex_editor.qt_compat import ORIENT_HORIZONTAL
         from advanced_vertex_editor.vertex_calculator import apply_axis_updates
         from scripts.compile_qm import compile_ts_to_qm
 
-        i18n_dir = os.path.join(REPO_ROOT, "advanced_vertex_editor", "i18n")
+        tmp_dir_ctx = tempfile.TemporaryDirectory()
+        tmp_dir = tmp_dir_ctx.name
+        i18n_dir = os.path.join(tmp_dir, "i18n")
         os.makedirs(i18n_dir, exist_ok=True)
         qm_path = os.path.join(i18n_dir, "advanced_vertex_editor_zz_ZZ.qm")
 
@@ -379,16 +379,15 @@ class TestPluginUI(unittest.TestCase):
 
             settings.setValue("locale/userLocale", "zz_ZZ")
             iface = _DummyIface()
-            plugin = classFactory(iface)
+            with mock.patch("advanced_vertex_editor.plugin.os.path.dirname", return_value=tmp_dir):
+                plugin = classFactory(iface)
             plugin.initGui()
 
             self.assertEqual(plugin.action.text(), "Editor de Vertices Test")
             self.assertEqual(plugin.dock_widget.windowTitle(), "Panel de Vertices Test")
             self.assertEqual(plugin.dock_widget.btn_apply.text(), "Aplicar Cambios Test")
             self.assertEqual(
-                plugin.dock_widget._model.headerData(
-                    VertexTableModel.COL_SLOPE_AHEAD, ORIENT_HORIZONTAL
-                ),
+                plugin.dock_widget._model.headerData(VertexTableModel.COL_SLOPE_AHEAD, ORIENT_HORIZONTAL),
                 "Pendiente Adelante (%)",
             )
             ok, msg, _ = apply_axis_updates(None, [], {}, "Z")
@@ -403,8 +402,7 @@ class TestPluginUI(unittest.TestCase):
                 QtWidgets.QApplication.processEvents()
             if tmp_ts and os.path.exists(tmp_ts):
                 os.unlink(tmp_ts)
-            if os.path.exists(qm_path):
-                os.unlink(qm_path)
+            tmp_dir_ctx.cleanup()
             if had_prev:
                 settings.setValue("locale/userLocale", prev_locale)
             else:
@@ -615,7 +613,7 @@ class TestPluginUI(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(dock._selected_row_indices(), [0, 2])
 
-        ok_add, _ = dock.select_vertices_by_expression('"tag" = \'B\'', mode="add")
+        ok_add, _ = dock.select_vertices_by_expression("\"tag\" = 'B'", mode="add")
         self.assertTrue(ok_add)
         self.assertEqual(dock._selected_row_indices(), [0, 2, 3, 4])
 
@@ -658,9 +656,7 @@ class TestPluginUI(unittest.TestCase):
         red_markers = [m for m in dock._markers if m.color().getRgb()[:3] == (220, 38, 38)]
         self.assertEqual(len(blue_markers), 1)
         self.assertEqual(len(red_markers), 4)
-        self.assertGreater(
-            blue_markers[0].boundingRect().width(), red_markers[0].boundingRect().width()
-        )
+        self.assertGreater(blue_markers[0].boundingRect().width(), red_markers[0].boundingRect().width())
         self.assertEqual(len({m.boundingRect().width() for m in red_markers}), 1)
         self.assertEqual(blue_markers[0].fillColor().alpha(), 0)
 

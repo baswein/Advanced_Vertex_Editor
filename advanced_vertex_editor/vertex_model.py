@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
 """Vertex data structures, geometry extraction, and Qt table model."""
 
 import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from qgis.PyQt import QtCore, QtGui
 from qgis.core import QgsGeometry, QgsGeometryUtils, QgsVertexId, QgsWkbTypes
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 from .qt_compat import (
     ALIGN_CENTER,
@@ -24,6 +23,8 @@ from .qt_compat import (
     ROLE_TOOLTIP,
     qt_enum,
 )
+
+_INVALID_INDEX = QtCore.QModelIndex()
 
 POLYGON_GEOMETRY = qt_enum(QgsWkbTypes, "GeometryType", "PolygonGeometry")
 CURVE_VERTEX = int(qt_enum(QgsVertexId, "VertexType", "CurveVertex"))
@@ -184,9 +185,7 @@ def extract_vertices_from_features(
                         ok_vid, vid_info = geom.vertexIdFromVertexNr(raw_geom_offset + v)
                         if ok_vid and int(vid_info.type) == CURVE_VERTEX:
                             is_curve_v = True
-                            r_out, _, _ = QgsGeometryUtils.circleCenterRadius(
-                                pts[v - 1], pt, pts[v + 1]
-                            )
+                            r_out, _, _ = QgsGeometryUtils.circleCenterRadius(pts[v - 1], pt, pts[v + 1])
                             if r_out > 0.0 and not math.isnan(r_out) and not math.isinf(r_out):
                                 radius_val = float(r_out)
 
@@ -270,11 +269,7 @@ def _compute_ring_2d_distances(ag, part_idx: int, ring_idx: int, pts) -> Tuple[L
     if hasattr(ag, "hasCurvedSegments") and ag.hasCurvedSegments():
         part_geom = ag.geometryN(part_idx) if hasattr(ag, "geometryN") else ag
         if hasattr(part_geom, "exteriorRing"):
-            ring_geom = (
-                part_geom.exteriorRing()
-                if ring_idx == 0
-                else part_geom.interiorRing(ring_idx - 1)
-            )
+            ring_geom = part_geom.exteriorRing() if ring_idx == 0 else part_geom.interiorRing(ring_idx - 1)
         else:
             ring_geom = part_geom
 
@@ -449,12 +444,12 @@ class VertexTableModel(QtCore.QAbstractTableModel):
             bottom_right = self.index(len(self._records) - 1, self.columnCount() - 1)
             self.dataChanged.emit(top_left, bottom_right)
 
-    def rowCount(self, parent=QtCore.QModelIndex()) -> int:
+    def rowCount(self, parent=_INVALID_INDEX) -> int:
         if parent.isValid():
             return 0
         return len(self._records)
 
-    def columnCount(self, parent=QtCore.QModelIndex()) -> int:
+    def columnCount(self, parent=_INVALID_INDEX) -> int:
         if parent.isValid():
             return 0
         return len(self.HEADERS)
@@ -538,16 +533,21 @@ class VertexTableModel(QtCore.QAbstractTableModel):
 
         if role == ROLE_BACKGROUND:
             if rec.preview_error:
-                return QtGui.QBrush(QtGui.QColor(254, 226, 226))
+                return QtGui.QBrush(QtGui.QColor(220, 38, 38, 45))
             if rec.preview_value is not None and col in (self.COL_PREVIEW, self.COL_DELTA):
-                return QtGui.QBrush(QtGui.QColor(254, 243, 199))
+                return QtGui.QBrush(QtGui.QColor(245, 158, 11, 50))
             return None
 
         if role == ROLE_FOREGROUND:
+            app = QtWidgets.QApplication.instance()
+            dark = False
+            if app is not None:
+                base_col = app.palette().color(qt_enum(QtGui.QPalette, "ColorRole", "Base"))
+                dark = base_col.lightness() < 128
             if rec.preview_error:
-                return QtGui.QBrush(QtGui.QColor(185, 28, 28))
+                return QtGui.QBrush(QtGui.QColor("#fca5a5" if dark else "#b91c1c"))
             if rec.preview_value is not None and col in (self.COL_PREVIEW, self.COL_DELTA):
-                return QtGui.QBrush(QtGui.QColor(146, 64, 14))
+                return QtGui.QBrush(QtGui.QColor("#fcd34d" if dark else "#92400e"))
             return None
 
         if role == ROLE_TOOLTIP:

@@ -1,11 +1,10 @@
-# -*- coding: utf-8 -*-
 """Bulk calculation, interpolation, expression evaluation, and layer edit engine."""
 
 import math
 from collections import defaultdict
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
+from typing import Dict, List, Optional, Tuple
 
-from qgis.PyQt import QtCore
 from qgis.core import (
     NULL,
     QgsCompoundCurve,
@@ -21,6 +20,7 @@ from qgis.core import (
     QgsVertexId,
     QgsWkbTypes,
 )
+from qgis.PyQt import QtCore
 
 from .qt_compat import qt_enum
 from .vertex_model import VertexRecord, _compute_ring_2d_distances
@@ -193,9 +193,9 @@ def compute_quick_edit(
                         results[row] = (
                             axis,
                             None,
-                            QtCore.QCoreApplication.translate(
-                                "VertexCalculator", "Source {0} is missing"
-                            ).format(source_axis),
+                            QtCore.QCoreApplication.translate("VertexCalculator", "Source {0} is missing").format(
+                                source_axis
+                            ),
                         )
                         continue
                 else:
@@ -204,9 +204,7 @@ def compute_quick_edit(
                 results[row] = (
                     axis,
                     None,
-                    QtCore.QCoreApplication.translate("VertexCalculator", "Unknown operation: {0}").format(
-                        operation
-                    ),
+                    QtCore.QCoreApplication.translate("VertexCalculator", "Unknown operation: {0}").format(operation),
                 )
                 continue
         except (TypeError, ValueError, OverflowError) as exc:
@@ -280,7 +278,11 @@ def compute_linear_interpolation(
             results[group_rows[0]] = (axis, float(s_val), None)
             continue
 
-        use_distance = mode == "distance" and not per_part and len({(records[r].fid, records[r].part, records[r].ring) for r in group_rows}) == 1
+        use_distance = (
+            mode == "distance"
+            and not per_part
+            and len({(records[r].fid, records[r].part, records[r].ring) for r in group_rows}) == 1
+        )
         if mode == "distance" and per_part:
             use_distance = True
 
@@ -377,8 +379,7 @@ def compute_expression_edit(
             results[row] = (
                 axis,
                 None,
-                expr.evalErrorString()
-                or QtCore.QCoreApplication.translate("VertexCalculator", "Evaluation error"),
+                expr.evalErrorString() or QtCore.QCoreApplication.translate("VertexCalculator", "Evaluation error"),
             )
             continue
         if val is None or val == NULL:
@@ -394,9 +395,7 @@ def compute_expression_edit(
             results[row] = (
                 axis,
                 None,
-                QtCore.QCoreApplication.translate("VertexCalculator", "Non-numeric result: {0}").format(
-                    repr(val)
-                ),
+                QtCore.QCoreApplication.translate("VertexCalculator", "Non-numeric result: {0}").format(repr(val)),
             )
             continue
 
@@ -446,10 +445,7 @@ def evaluate_expression_selection(
 
         val = expr.evaluate(ctx)
         if expr.hasEvalError():
-            err = (
-                expr.evalErrorString()
-                or QtCore.QCoreApplication.translate("VertexCalculator", "Evaluation error")
-            )
+            err = expr.evalErrorString() or QtCore.QCoreApplication.translate("VertexCalculator", "Evaluation error")
             return [], err
         if val is not None and val != NULL and bool(val):
             matched.append(row)
@@ -496,9 +492,9 @@ def apply_axis_updates(
             0,
         )
 
-    cmd_label = command_text or QtCore.QCoreApplication.translate(
-        "VertexCalculator", "Bulk edit vertex {0}"
-    ).format(axis)
+    cmd_label = command_text or QtCore.QCoreApplication.translate("VertexCalculator", "Bulk edit vertex {0}").format(
+        axis
+    )
     layer.beginEditCommand(cmd_label)
     changed_features = 0
 
@@ -564,9 +560,9 @@ def apply_axis_updates(
         layer.endEditCommand()
         return (
             True,
-            QtCore.QCoreApplication.translate(
-                "VertexCalculator", "Updated {0} vertices across {1} feature(s)."
-            ).format(len(updates_by_row), changed_features),
+            QtCore.QCoreApplication.translate("VertexCalculator", "Updated {0} vertices across {1} feature(s).").format(
+                len(updates_by_row), changed_features
+            ),
             changed_features,
         )
     except Exception as exc:
@@ -607,6 +603,8 @@ def insert_midpoint_vertices(
             geom = QgsGeometry(feat.geometry())
             if geom.isNull() or geom.type() == POINT_GEOMETRY:
                 continue
+            if QgsWkbTypes.isCurvedType(geom.wkbType()):
+                continue
 
             ag = geom.get()
             has_z = QgsWkbTypes.hasZ(geom.wkbType())
@@ -614,6 +612,7 @@ def insert_midpoint_vertices(
 
             # Insert in descending vertex order so earlier indices stay valid
             sorted_recs = sorted(recs, key=lambda r: (r.part, r.ring, r.vertex), reverse=True)
+            feat_inserted = 0
             for rec in sorted_recs:
                 raw_count = ag.vertexCount(rec.part, rec.ring)
                 next_idx = rec.vertex + 1
@@ -627,8 +626,10 @@ def insert_midpoint_vertices(
                 mm = 0.5 * (p1.m() + p2.m()) if has_m and not (math.isnan(p1.m()) or math.isnan(p2.m())) else math.nan
                 if ag.insertVertex(QgsVertexId(rec.part, rec.ring, next_idx), QgsPoint(mx, my, mz, mm)):
                     inserted += 1
+                    feat_inserted += 1
 
-            layer.changeGeometry(fid, geom)
+            if feat_inserted > 0:
+                layer.changeGeometry(fid, geom)
 
         if inserted == 0:
             layer.destroyEditCommand()
@@ -643,9 +644,7 @@ def insert_midpoint_vertices(
         layer.endEditCommand()
         return (
             True,
-            QtCore.QCoreApplication.translate(
-                "VertexCalculator", "Inserted {0} midpoint vertex(es)."
-            ).format(inserted),
+            QtCore.QCoreApplication.translate("VertexCalculator", "Inserted {0} midpoint vertex(es).").format(inserted),
         )
     except Exception as exc:
         layer.destroyEditCommand()
@@ -685,13 +684,14 @@ def delete_selected_vertices(
                 continue
 
             ag = geom.get()
-            min_raw = 4 if gtype == POLYGON_GEOMETRY else 2
+            min_raw = 4 if gtype == POLYGON_GEOMETRY else (3 if QgsWkbTypes.isCurvedType(geom.wkbType()) else 2)
 
             # Group by (part, ring) and delete from highest index down
             by_ring: Dict[Tuple[int, int], List[int]] = defaultdict(list)
             for r in recs:
                 by_ring[(r.part, r.ring)].append(r.vertex)
 
+            feat_deleted = 0
             for (p, ring_idx), v_indices in sorted(by_ring.items(), reverse=True):
                 raw_count = ag.vertexCount(p, ring_idx)
                 unique_indices = sorted(set(v_indices), reverse=True)
@@ -700,9 +700,11 @@ def delete_selected_vertices(
                         break
                     if ag.deleteVertex(QgsVertexId(p, ring_idx, v_idx)):
                         deleted += 1
+                        feat_deleted += 1
                         raw_count -= 1
 
-            layer.changeGeometry(fid, geom)
+            if feat_deleted > 0:
+                layer.changeGeometry(fid, geom)
 
         if deleted == 0:
             layer.destroyEditCommand()
@@ -725,19 +727,11 @@ def delete_selected_vertices(
 
 def _get_part_and_ring(ag, part_idx: int, ring_idx: int):
     """Return (is_multi, is_poly_part, part_geom, ring_geom) for a part/ring."""
-    is_multi = (
-        hasattr(ag, "geometryN")
-        and hasattr(ag, "removeGeometry")
-        and hasattr(ag, "insertGeometry")
-    )
+    is_multi = hasattr(ag, "geometryN") and hasattr(ag, "removeGeometry") and hasattr(ag, "insertGeometry")
     part_geom = ag.geometryN(part_idx) if is_multi else ag
     is_poly_part = hasattr(part_geom, "exteriorRing")
     if is_poly_part:
-        ring_geom = (
-            part_geom.exteriorRing()
-            if ring_idx == 0
-            else part_geom.interiorRing(ring_idx - 1)
-        )
+        ring_geom = part_geom.exteriorRing() if ring_idx == 0 else part_geom.interiorRing(ring_idx - 1)
     else:
         ring_geom = part_geom
     return is_multi, is_poly_part, part_geom, ring_geom
@@ -824,17 +818,15 @@ def reverse_ring_order(
             layer.destroyEditCommand()
             return (
                 False,
-                QtCore.QCoreApplication.translate(
-                    "VertexCalculator", "No multi-vertex parts/rings could be reversed."
-                ),
+                QtCore.QCoreApplication.translate("VertexCalculator", "No multi-vertex parts/rings could be reversed."),
             )
 
         layer.endEditCommand()
         return (
             True,
-            QtCore.QCoreApplication.translate(
-                "VertexCalculator", "Reversed vertex order on {0} part/ring(s)."
-            ).format(reversed_count),
+            QtCore.QCoreApplication.translate("VertexCalculator", "Reversed vertex order on {0} part/ring(s).").format(
+                reversed_count
+            ),
         )
     except Exception as exc:
         layer.destroyEditCommand()
@@ -859,6 +851,7 @@ def compute_chained_slope_updates(
 
     z_updates: Dict[int, Tuple[str, Optional[float], Optional[str]]] = {}
     running_z: Dict[int, float] = {}
+    anchored_rows: set = set()
 
     row_order = sorted(slope_results.keys(), reverse=(direction == "behind"))
     for row in row_order:
@@ -877,22 +870,21 @@ def compute_chained_slope_updates(
             anchor_row = row
             target_row = rec.prev_row
             seg_len = rec.segment_length_prev
-            missing_msg = QtCore.QCoreApplication.translate(
-                "VertexCalculator", "No previous vertex in this part/ring"
-            )
+            missing_msg = QtCore.QCoreApplication.translate("VertexCalculator", "No previous vertex in this part/ring")
             sign = -1.0
         else:
             anchor_row = row
             target_row = rec.next_row
             seg_len = rec.segment_length_next
-            missing_msg = QtCore.QCoreApplication.translate(
-                "VertexCalculator", "No next vertex in this part/ring"
-            )
+            missing_msg = QtCore.QCoreApplication.translate("VertexCalculator", "No next vertex in this part/ring")
             sign = 1.0
 
         if anchor_row is None or target_row is None:
             if row not in z_updates:
                 z_updates[row] = ("Z", None, missing_msg)
+            continue
+        if target_row in anchored_rows:
+            # Closed ring wrap-around: do not overwrite the starting anchor vertex.
             continue
         if seg_len <= 1e-12:
             if row not in z_updates:
@@ -903,6 +895,7 @@ def compute_chained_slope_updates(
                 )
             continue
 
+        anchored_rows.add(anchor_row)
         anchor_rec = records[anchor_row]
         anchor_z = running_z.get(anchor_row, 0.0 if anchor_rec.z is None else anchor_rec.z)
         new_z = anchor_z + sign * (float(slope_pct) / 100.0) * seg_len
@@ -940,22 +933,16 @@ def apply_slope_edit(
         anchor_row = rec.prev_row
         target_row = row
         seg_len = rec.segment_length_prev
-        missing_msg = QtCore.QCoreApplication.translate(
-            "VertexCalculator", "No previous vertex in this part/ring."
-        )
+        missing_msg = QtCore.QCoreApplication.translate("VertexCalculator", "No previous vertex in this part/ring.")
     elif direction == "ahead":
         anchor_row = row
         target_row = rec.next_row
         seg_len = rec.segment_length_next
-        missing_msg = QtCore.QCoreApplication.translate(
-            "VertexCalculator", "No next vertex in this part/ring."
-        )
+        missing_msg = QtCore.QCoreApplication.translate("VertexCalculator", "No next vertex in this part/ring.")
     else:
         return (
             False,
-            QtCore.QCoreApplication.translate("VertexCalculator", "Invalid slope direction: {0}").format(
-                direction
-            ),
+            QtCore.QCoreApplication.translate("VertexCalculator", "Invalid slope direction: {0}").format(direction),
             0,
         )
 
@@ -987,9 +974,9 @@ def apply_slope_edit(
         records=records,
         updates_by_row={target_row: new_z},
         axis="Z",
-        command_text=QtCore.QCoreApplication.translate(
-            "VertexCalculator", "Edit {0} ({1:.3f}%)"
-        ).format(label, slope_pct),
+        command_text=QtCore.QCoreApplication.translate("VertexCalculator", "Edit {0} ({1:.3f}%)").format(
+            label, slope_pct
+        ),
     )
 
 
@@ -1009,9 +996,7 @@ def compute_new_curve_midpoint_for_radius(
         )
 
     if math.isnan(new_radius) or math.isinf(new_radius) or new_radius <= 0.0:
-        return None, QtCore.QCoreApplication.translate(
-            "VertexCalculator", "Radius must be a positive number."
-        )
+        return None, QtCore.QCoreApplication.translate("VertexCalculator", "Radius must be a positive number.")
 
     half_c = chord * 0.5
     if new_radius < half_c - 1e-9:
@@ -1046,19 +1031,25 @@ def validate_radius_updates(
     validated: Dict[int, Tuple[str, Optional[float], Optional[str]]] = {}
     for row, (_, new_r, err) in radius_results.items():
         if err is not None or new_r is None:
-            validated[row] = ("RADIUS", None, err or QtCore.QCoreApplication.translate("VertexCalculator", "Invalid radius"))
+            validated[row] = (
+                "RADIUS",
+                None,
+                err or QtCore.QCoreApplication.translate("VertexCalculator", "Invalid radius"),
+            )
             continue
         if not (0 <= row < len(records)):
-            validated[row] = ("RADIUS", None, QtCore.QCoreApplication.translate("VertexCalculator", "Invalid vertex row."))
+            validated[row] = (
+                "RADIUS",
+                None,
+                QtCore.QCoreApplication.translate("VertexCalculator", "Invalid vertex row."),
+            )
             continue
         rec = records[row]
         if not rec.is_curve_vertex or rec.prev_row is None or rec.next_row is None:
             validated[row] = (
                 "RADIUS",
                 None,
-                QtCore.QCoreApplication.translate(
-                    "VertexCalculator", "Not a curve midpoint vertex."
-                ),
+                QtCore.QCoreApplication.translate("VertexCalculator", "Not a curve midpoint vertex."),
             )
             continue
         p0 = records[rec.prev_row]
@@ -1105,9 +1096,9 @@ def apply_radius_updates(
             if not rec.is_curve_vertex:
                 return (
                     False,
-                    QtCore.QCoreApplication.translate("VertexCalculator", "Row {0} is not a curve midpoint vertex.").format(
-                        row
-                    ),
+                    QtCore.QCoreApplication.translate(
+                        "VertexCalculator", "Row {0} is not a curve midpoint vertex."
+                    ).format(row),
                     0,
                 )
             by_fid[rec.fid].append((rec, float(new_r)))
@@ -1354,9 +1345,7 @@ def toggle_curve_major_minor(
         empty_msg=QtCore.QCoreApplication.translate(
             "VertexCalculator", "Select one or more curve midpoint vertices to toggle major/minor."
         ),
-        success_fmt=QtCore.QCoreApplication.translate(
-            "VertexCalculator", "Toggled major/minor on {0} arc(s)."
-        ),
+        success_fmt=QtCore.QCoreApplication.translate("VertexCalculator", "Toggled major/minor on {0} arc(s)."),
     )
     if not ok and saw_semicircle[0]:
         return False, QtCore.QCoreApplication.translate(
@@ -1432,9 +1421,7 @@ def insert_vertex_at_distance(
     for (fid, part, ring), anchor in ring_anchors.items():
         by_fid[fid].append((part, ring, anchor))
 
-    layer.beginEditCommand(
-        QtCore.QCoreApplication.translate("VertexCalculator", "Insert vertex at distance")
-    )
+    layer.beginEditCommand(QtCore.QCoreApplication.translate("VertexCalculator", "Insert vertex at distance"))
     inserted = 0
     last_err: Optional[str] = None
     try:

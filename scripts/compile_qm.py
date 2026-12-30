@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Compile Qt Linguist .ts translation files into binary .qm files.
 
 Uses `lrelease` when available on PATH, and falls back to a pure-Python

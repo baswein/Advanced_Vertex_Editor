@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Unit tests for Advanced Vertex Editor model, calculator, and layer edits."""
 
 import math
@@ -15,6 +14,7 @@ for p in (TESTS_DIR, REPO_ROOT):
         sys.path.insert(0, p)
 
 from _qgis_env import ensure_qgis  # noqa: E402
+
 from advanced_vertex_editor.vertex_calculator import (  # noqa: E402
     OP_ADD,
     OP_CLAMP,
@@ -43,6 +43,7 @@ from advanced_vertex_editor.vertex_model import (  # noqa: E402
     extract_vertices_from_features,
 )
 
+
 def setUpModule():
     ensure_qgis()
 
@@ -69,11 +70,7 @@ def _make_polygon_z_layer():
         "memory",
     )
     f = QgsFeature(layer.fields())
-    f.setGeometry(
-        QgsGeometry.fromWkt(
-            "Polygon Z ((0 0 10, 10 0 20, 10 10 30, 0 10 40, 0 0 10))"
-        )
-    )
+    f.setGeometry(QgsGeometry.fromWkt("Polygon Z ((0 0 10, 10 0 20, 10 10 30, 0 10 40, 0 0 10))"))
     f.setAttributes(["box"])
     layer.dataProvider().addFeatures([f])
     layer.updateExtents()
@@ -590,9 +587,7 @@ class TestExpressionAndLayerApplication(unittest.TestCase):
         cc_layer = QgsVectorLayer("CompoundCurveZ?crs=EPSG:3857", "cc_dist", "memory")
         f = QgsFeature(cc_layer.fields())
         f.setGeometry(
-            QgsGeometry.fromWkt(
-                "CompoundCurve Z ((-20 0 0, -10 0 0), CircularString Z (-10 0 0, 0 10 5, 10 0 10))"
-            )
+            QgsGeometry.fromWkt("CompoundCurve Z ((-20 0 0, -10 0 0), CircularString Z (-10 0 0, 0 10 5, 10 0 10))")
         )
         cc_layer.dataProvider().addFeatures([f])
         self.assertTrue(cc_layer.startEditing())
@@ -629,6 +624,31 @@ class TestExpressionAndLayerApplication(unittest.TestCase):
         self.assertAlmostEqual(precs2[1].x, -5.0, places=5)
         self.assertAlmostEqual(precs2[1].z, 5.0, places=5)
         cp_layer.rollBack()
+
+    def test_curve_delete_min_and_polygon_slope_anchor_preserved(self):
+        # 3-point CircularString cannot be deleted down to 2 vertices
+        cs_layer = QgsVectorLayer("CircularStringZ?crs=EPSG:3857", "cs_min", "memory")
+        f_cs = QgsFeature(cs_layer.fields())
+        f_cs.setGeometry(QgsGeometry.fromWkt("CircularString Z (-10 0 0, 0 10 5, 10 0 10)"))
+        cs_layer.dataProvider().addFeatures([f_cs])
+        cs_layer.startEditing()
+        crecs, _ = extract_vertices_from_features(cs_layer.getFeatures())
+        ok_del, _ = delete_selected_vertices(cs_layer, crecs, [1])
+        self.assertFalse(ok_del)
+        cs_layer.rollBack()
+
+        # Closed polygon ring chained Slope Ahead across all vertices does not overwrite vertex 0
+        poly_layer = _make_polygon_z_layer()
+        precs, _ = extract_vertices_from_features(poly_layer.getFeatures())
+        chained = compute_chained_slope_updates(
+            precs,
+            {i: ("SLOPE_AHEAD", 10.0, None) for i in range(4)},
+            direction="ahead",
+        )
+        self.assertNotIn(0, chained)
+        self.assertAlmostEqual(chained[1][1], 11.0)
+        self.assertAlmostEqual(chained[2][1], 12.0)
+        self.assertAlmostEqual(chained[3][1], 13.0)
 
 
 if __name__ == "__main__":

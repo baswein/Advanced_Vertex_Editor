@@ -1,10 +1,8 @@
-# -*- coding: utf-8 -*-
 """Companion Vertex Editor dock panel with bulk edit and expression calculator."""
 
 import math
 from typing import Dict, List, Optional, Tuple
 
-from qgis.PyQt import QtCore, QtGui, QtWidgets
 from qgis.core import (
     QgsCoordinateTransform,
     QgsExpressionContext,
@@ -30,6 +28,7 @@ from qgis.gui import (
     QgsSpinBox,
     QgsVertexMarker,
 )
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 from .qt_compat import (
     ALIGN_CENTER,
@@ -48,12 +47,12 @@ from .qt_compat import (
     LEFT_BUTTON,
     MOD_CTRL,
     MOD_SHIFT,
+    MSG_CANCEL,
     MSG_NO,
     MSG_YES,
     ORIENT_HORIZONTAL,
     ORIENT_VERTICAL,
     PEN_DASH,
-    QAction,
     RESIZE_INTERACTIVE,
     RIGHT_BUTTON,
     ROLE_DISPLAY,
@@ -66,7 +65,10 @@ from .qt_compat import (
     TOOLBUTTON_INSTANT_POPUP,
     TOOLBUTTON_TEXT_BESIDE_ICON,
     TOOLBUTTON_TEXT_ONLY,
+    QAction,
+    event_pos,
     exec_dialog,
+    is_deleted,
     plugin_icon,
     qt_enum,
     theme_icon,
@@ -148,17 +150,22 @@ class _CanvasBoxSelectMapTool(QgsMapTool):
             try:
                 self._rubber_band.reset(POLYGON_GEOMETRY)
                 self._rubber_band.hide()
-                self.canvas().scene().removeItem(self._rubber_band)
-                if self.canvas().viewport() is not None:
-                    self.canvas().viewport().update()
-            except Exception:
+                canvas = self.canvas()
+                if not is_deleted(canvas):
+                    scene = canvas.scene()
+                    if not is_deleted(scene):
+                        scene.removeItem(self._rubber_band)
+                    vp = canvas.viewport()
+                    if not is_deleted(vp):
+                        vp.update()
+            except RuntimeError:
                 pass
             self._rubber_band = None
 
     def canvasPressEvent(self, event):
         if event.button() != LEFT_BUTTON:
             return
-        self._start_pos = event.pos()
+        self._start_pos = event_pos(event)
         self._dragging = False
         self._clear_band()
         rb = QgsRubberBand(self.canvas(), POLYGON_GEOMETRY)
@@ -171,11 +178,12 @@ class _CanvasBoxSelectMapTool(QgsMapTool):
     def canvasMoveEvent(self, event):
         if self._start_pos is None or self._rubber_band is None:
             return
-        if not self._dragging and (event.pos() - self._start_pos).manhattanLength() > 4:
+        cur_pos = event_pos(event)
+        if not self._dragging and (cur_pos - self._start_pos).manhattanLength() > 4:
             self._dragging = True
         if self._dragging:
             p1 = self.toMapCoordinates(self._start_pos)
-            p2 = self.toMapCoordinates(event.pos())
+            p2 = self.toMapCoordinates(cur_pos)
             rect = QgsRectangle(p1, p2)
             self._rubber_band.reset(POLYGON_GEOMETRY)
             self._rubber_band.addPoint(QgsPointXY(rect.xMinimum(), rect.yMinimum()), False)
@@ -188,7 +196,7 @@ class _CanvasBoxSelectMapTool(QgsMapTool):
     def canvasReleaseEvent(self, event):
         if event.button() != LEFT_BUTTON or self._start_pos is None:
             return
-        end_pos = event.pos()
+        end_pos = event_pos(event)
         is_drag = self._dragging
         pt = self.toMapCoordinates(end_pos)
         if is_drag:
@@ -227,11 +235,10 @@ class VertexEditorDockWidget(QgsDockWidget):
     SCOPE_PICKED = "picked"
     SCOPE_ALL = "all"
 
-    def __init__(self, iface, parent=None):
+    def __init__(self, iface, parent=None, defer_load: bool = False):
         super().__init__(parent)
         self.setWindowTitle(self.tr("Advanced Vertex Editor"))
         self.setObjectName("AdvancedVertexEditorDock")
-        self.setMinimumSize(320, 340)
         self.iface = iface
         self.canvas = iface.mapCanvas()
 
@@ -241,7 +248,9 @@ class VertexEditorDockWidget(QgsDockWidget):
         self._preview_results: Dict[int, Tuple[str, Optional[float], Optional[str]]] = {}
         self._preview_axis: Optional[str] = None
         self._refresh_pending = False
+        self._suppress_geometry_refresh = False
         self._disposed = False
+        self._initial_loaded = False
 
         self._markers: List[QgsVertexMarker] = []
         self._rubber_bands: List[QgsRubberBand] = []
@@ -253,7 +262,6 @@ class VertexEditorDockWidget(QgsDockWidget):
         self._native_model: Optional[QtCore.QAbstractItemModel] = None
         self._native_sel_model: Optional[QtCore.QItemSelectionModel] = None
         self._syncing_from_native = False
-        self._saved_calc_height = 240
         self._last_select_expr = ""
         self._col_visibility: Dict[int, Optional[bool]] = self._load_column_preferences()
         self._col_actions: Dict[int, QAction] = {}
@@ -263,22 +271,32 @@ class VertexEditorDockWidget(QgsDockWidget):
 
         self._build_ui()
         self._connect_signals()
-        self.set_active_layer(self.iface.activeLayer())
-        if self.canvas is not None and self.canvas.viewport() is not None:
-            self.canvas.viewport().installEventFilter(self)
+        if not defer_load:
+            self.ensure_loaded()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._initial_loaded and not self._disposed:
+            QtCore.QTimer.singleShot(0, self.ensure_loaded)
+
+    def ensure_loaded(self):
+        """Initialize active layer and native Vertex Editor hook once visible."""
+        if self._initial_loaded or self._disposed or is_deleted(self):
+            return
+        self._initial_loaded = True
+        if not is_deleted(self.iface):
+            self.set_active_layer(self.iface.activeLayer())
+        if not is_deleted(self.canvas):
+            vp = self.canvas.viewport()
+            if not is_deleted(vp):
+                vp.installEventFilter(self)
         QtCore.QTimer.singleShot(250, self._attach_native_vertex_editor)
 
     # ------------------------------------------------------------------
     # QGIS panel UI helpers
     # ------------------------------------------------------------------
-    def _qgis_icon_size(self) -> QtCore.QSize:
-        if self.iface is not None and hasattr(self.iface, "iconSize"):
-            try:
-                sz = self.iface.iconSize()
-                if sz.isValid():
-                    return sz
-            except Exception:
-                pass
+    @staticmethod
+    def _qgis_icon_size() -> QtCore.QSize:
         return QtCore.QSize(16, 16)
 
     def _make_qgis_toolbar(self) -> QtWidgets.QToolBar:
@@ -302,7 +320,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         btn.setAutoRaise(True)
         btn.setIconSize(self._qgis_icon_size())
         if icon_name.startswith("plugin:"):
-            icon = plugin_icon(icon_name[len("plugin:"):])
+            icon = plugin_icon(icon_name[len("plugin:") :])
         else:
             icon = theme_icon(icon_name)
         if not icon.isNull():
@@ -310,9 +328,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         btn.setText(text)
         btn.setToolTip(tooltip)
         if text_beside_icon or icon.isNull():
-            btn.setToolButtonStyle(
-                TOOLBUTTON_TEXT_BESIDE_ICON if not icon.isNull() else TOOLBUTTON_TEXT_ONLY
-            )
+            btn.setToolButtonStyle(TOOLBUTTON_TEXT_BESIDE_ICON if not icon.isNull() else TOOLBUTTON_TEXT_ONLY)
         else:
             btn.setToolButtonStyle(TOOLBUTTON_ICON_ONLY)
         if checkable:
@@ -363,7 +379,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         scope_row.setSpacing(4)
         self.combo_scope = QtWidgets.QComboBox()
         self.combo_scope.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
-        self.combo_scope.setMinimumContentsLength(14)
+        self.combo_scope.setMinimumContentsLength(8)
         self.combo_scope.setToolTip(
             self.tr("Feature scope: choose which features from the active layer are loaded into the table")
         )
@@ -377,7 +393,9 @@ class VertexEditorDockWidget(QgsDockWidget):
         self.btn_pick_feature = self._make_icon_btn(
             "plugin:feature_select.svg",
             self.tr("Feature Select"),
-            self.tr("Feature select tool: click or drag a box on the map to load feature(s) into the table (Shift=add, Ctrl/Cmd=toggle)"),
+            self.tr(
+                "Feature select tool: click or drag a box on the map to load feature(s) into the table (Shift=add, Ctrl/Cmd=toggle)"
+            ),
             checkable=True,
             text_beside_icon=True,
         )
@@ -443,7 +461,9 @@ class VertexEditorDockWidget(QgsDockWidget):
         self.chk_sync_native = QtWidgets.QCheckBox(self.tr("Sync"))
         self.chk_sync_native.setChecked(True)
         self.chk_sync_native.setToolTip(
-            self.tr("Sync vertex row selection (and auto-load right-clicked features) from QGIS's native Vertex Tool / Vertex Editor")
+            self.tr(
+                "Sync vertex row selection (and auto-load right-clicked features) from QGIS's native Vertex Tool / Vertex Editor"
+            )
         )
 
         self.btn_columns = self._make_icon_btn(
@@ -511,14 +531,13 @@ class VertexEditorDockWidget(QgsDockWidget):
         self.table_stack = QtWidgets.QStackedWidget(top_pane)
         self.lbl_empty_hint = QtWidgets.QLabel(
             self.tr(
-                "Right-click on a feature to show its vertices\n"
-                "(using QGIS's Vertex Tool or Feature Select above)."
+                "Right-click on a feature to show its vertices\n(using QGIS's Vertex Tool or Feature Select above)."
             )
         )
         self.lbl_empty_hint.setFrameShape(FRAME_STYLED_PANEL)
         self.lbl_empty_hint.setAlignment(ALIGN_CENTER)
         self.lbl_empty_hint.setWordWrap(True)
-        self.lbl_empty_hint.setStyleSheet("QLabel { color: palette(mid); padding: 18px; }")
+        self.lbl_empty_hint.setStyleSheet("QLabel { padding: 18px; }")
         self.table_stack.addWidget(self.lbl_empty_hint)
         self.table_stack.addWidget(self.table)
         self.table_stack.setCurrentIndex(0)
@@ -598,6 +617,8 @@ class VertexEditorDockWidget(QgsDockWidget):
         target_row.setSpacing(4)
         target_row.addWidget(QtWidgets.QLabel(self.tr("Target:")))
         self.combo_axis = QtWidgets.QComboBox()
+        self.combo_axis.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
+        self.combo_axis.setMinimumContentsLength(6)
         self.combo_axis.addItem("Z", "Z")
         self.combo_axis.addItem("M", "M")
         self.combo_axis.addItem("X", "X")
@@ -605,18 +626,19 @@ class VertexEditorDockWidget(QgsDockWidget):
         self.combo_axis.addItem(self.tr("Slope Behind (%)"), "SLOPE_BEHIND")
         self.combo_axis.addItem(self.tr("Slope Ahead (%)"), "SLOPE_AHEAD")
         self.combo_axis.addItem(self.tr("Radius"), "RADIUS")
-        self.combo_axis.setMinimumWidth(86)
         target_row.addWidget(self.combo_axis)
 
         target_row.addWidget(QtWidgets.QLabel(self.tr("Apply to:")))
         self.combo_target_rows = QtWidgets.QComboBox()
+        self.combo_target_rows.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
+        self.combo_target_rows.setMinimumContentsLength(6)
         self.combo_target_rows.addItem(self.tr("Selected rows"), "selected")
         self.combo_target_rows.addItem(self.tr("All listed rows"), "all")
         target_row.addWidget(self.combo_target_rows, stretch=1)
         calc_layout.addLayout(target_row)
 
         self.lbl_2d_notice = QtWidgets.QLabel("")
-        self.lbl_2d_notice.setStyleSheet("color: #b45309; font-size: 11px;")
+        self.lbl_2d_notice.setStyleSheet(f"color: {self._palette_tone_color(warn=True)}; font-size: 11px;")
         self.lbl_2d_notice.setWordWrap(True)
         self.lbl_2d_notice.setVisible(False)
         calc_layout.addWidget(self.lbl_2d_notice)
@@ -657,10 +679,23 @@ class VertexEditorDockWidget(QgsDockWidget):
         # --- Status bar ---
         self.lbl_status = QtWidgets.QLabel(self.tr("Ready."))
         self.lbl_status.setWordWrap(True)
-        self.lbl_status.setStyleSheet("color: palette(mid); font-size: 11px;")
+        self.lbl_status.setStyleSheet("font-size: 11px;")
         root.addWidget(self.lbl_status)
 
         self.setWidget(container)
+
+    @staticmethod
+    def _palette_tone_color(*, error: bool = False, warn: bool = False) -> str:
+        app = QtWidgets.QApplication.instance()
+        dark = False
+        if app is not None:
+            base_col = app.palette().color(qt_enum(QtGui.QPalette, "ColorRole", "Base"))
+            dark = base_col.lightness() < 128
+        if error:
+            return "#fca5a5" if dark else "#b91c1c"
+        if warn:
+            return "#fcd34d" if dark else "#b45309"
+        return ""
 
     def _build_quick_tab(self) -> QtWidgets.QWidget:
         w = QtWidgets.QWidget()
@@ -670,6 +705,8 @@ class VertexEditorDockWidget(QgsDockWidget):
 
         layout.addWidget(QtWidgets.QLabel(self.tr("Operation:")), 0, 0)
         self.combo_quick_op = QtWidgets.QComboBox()
+        self.combo_quick_op.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
+        self.combo_quick_op.setMinimumContentsLength(6)
         self.combo_quick_op.addItem(self.tr("Set value (=)"), OP_SET)
         self.combo_quick_op.addItem(self.tr("Add / Offset (+)"), OP_ADD)
         self.combo_quick_op.addItem(self.tr("Multiply (*)"), OP_MULTIPLY)
@@ -717,13 +754,13 @@ class VertexEditorDockWidget(QgsDockWidget):
 
         layout.addWidget(QtWidgets.QLabel(self.tr("Method:")), 0, 0)
         self.combo_interp_mode = QtWidgets.QComboBox()
+        self.combo_interp_mode.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
+        self.combo_interp_mode.setMinimumContentsLength(6)
         self.combo_interp_mode.addItem(self.tr("By Distance Along Geometry"), "distance")
         self.combo_interp_mode.addItem(self.tr("By Vertex Index (Uniform)"), "index")
         layout.addWidget(self.combo_interp_mode, 0, 1, 1, 3)
 
-        self.chk_interp_endpoints = QtWidgets.QCheckBox(
-            self.tr("Use first & last selected vertex values")
-        )
+        self.chk_interp_endpoints = QtWidgets.QCheckBox(self.tr("Use first & last selected vertex values"))
         self.chk_interp_endpoints.setChecked(True)
         layout.addWidget(self.chk_interp_endpoints, 1, 0, 1, 4)
 
@@ -742,9 +779,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         self.spin_interp_end.setShowClearButton(False)
         layout.addWidget(self.spin_interp_end, 2, 3)
 
-        self.chk_interp_per_part = QtWidgets.QCheckBox(
-            self.tr("Interpolate each feature / part / ring separately")
-        )
+        self.chk_interp_per_part = QtWidgets.QCheckBox(self.tr("Interpolate each feature / part / ring separately"))
         layout.addWidget(self.chk_interp_per_part, 3, 0, 1, 4)
 
         self._update_interp_ui()
@@ -759,11 +794,11 @@ class VertexEditorDockWidget(QgsDockWidget):
         preset_row = QtWidgets.QHBoxLayout()
         preset_row.addWidget(QtWidgets.QLabel(self.tr("Preset:")))
         self.combo_expr_preset = QtWidgets.QComboBox()
+        self.combo_expr_preset.setSizeAdjustPolicy(COMBO_MIN_CONTENTS_WITH_ICON)
+        self.combo_expr_preset.setMinimumContentsLength(6)
         self.combo_expr_preset.addItem(self.tr("-- Choose preset or enter below --"), "")
         self.combo_expr_preset.addItem(self.tr("Offset Z (+1.0)"), "coalesce(@vertex_z, 0) + 1.0")
-        self.combo_expr_preset.addItem(
-            self.tr("Slope by distance (2%)"), "0 + @distance_from_start * 0.02"
-        )
+        self.combo_expr_preset.addItem(self.tr("Slope by distance (2%)"), "0 + @distance_from_start * 0.02")
         self.combo_expr_preset.addItem(self.tr("Set M = distance from start"), "@distance_from_start")
         self.combo_expr_preset.addItem(self.tr("Set Z = progress (0..100)"), "@progress * 100")
         self.combo_expr_preset.addItem(self.tr("Round current Z (2 decimals)"), "round(@vertex_z, 2)")
@@ -787,7 +822,7 @@ class VertexEditorDockWidget(QgsDockWidget):
             )
         )
         self.lbl_expr_vars.setWordWrap(True)
-        self.lbl_expr_vars.setStyleSheet("color: palette(mid); font-size: 11px;")
+        self.lbl_expr_vars.setStyleSheet("font-size: 11px;")
         layout.addWidget(self.lbl_expr_vars)
 
         return w
@@ -856,24 +891,20 @@ class VertexEditorDockWidget(QgsDockWidget):
             cls_name = dock.metaObject().className() if dock.metaObject() else ""
             obj_name = dock.objectName() or ""
             title = (dock.windowTitle() or "").lower()
-            if (
-                "vertexeditor" in cls_name.lower()
-                or "vertexeditor" in obj_name.lower()
-                or "vertex editor" in title
-            ):
+            if "vertexeditor" in cls_name.lower() or "vertexeditor" in obj_name.lower() or "vertex editor" in title:
                 tbl = dock.findChild(QtWidgets.QTableView)
                 if tbl is not None:
                     return tbl
         return None
 
     def _disconnect_native_vertex_editor(self):
-        if self._native_sel_model is not None:
+        if self._native_sel_model is not None and not is_deleted(self._native_sel_model):
             try:
                 self._native_sel_model.selectionChanged.disconnect(self._on_native_selection_changed)
             except (TypeError, RuntimeError):
                 pass
-            self._native_sel_model = None
-        if self._native_model is not None:
+        self._native_sel_model = None
+        if self._native_model is not None and not is_deleted(self._native_model):
             for sig, slot in (
                 (self._native_model.modelReset, self._schedule_native_model_sync),
                 (self._native_model.rowsInserted, self._schedule_native_model_sync),
@@ -883,13 +914,13 @@ class VertexEditorDockWidget(QgsDockWidget):
                     sig.disconnect(slot)
                 except (TypeError, RuntimeError):
                     pass
-            self._native_model = None
-        if self._native_table is not None:
+        self._native_model = None
+        if self._native_table is not None and not is_deleted(self._native_table):
             try:
                 self._native_table.destroyed.disconnect(self._on_native_table_destroyed)
             except (TypeError, RuntimeError):
                 pass
-            self._native_table = None
+        self._native_table = None
 
     def _on_native_table_destroyed(self, *args):
         self._native_table = None
@@ -897,7 +928,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         self._native_sel_model = None
 
     def _attach_native_vertex_editor(self):
-        if self._disposed:
+        if self._disposed or is_deleted(self):
             return
         tbl = self._find_native_vertex_editor_table()
         if tbl is None:
@@ -921,39 +952,41 @@ class VertexEditorDockWidget(QgsDockWidget):
                 self._on_native_selection_changed()
 
     def _is_native_vertex_tool(self, tool) -> bool:
-        if tool is None or tool is self._pick_tool or tool is self._box_select_tool:
+        if tool is None or is_deleted(tool) or tool is self._pick_tool or tool is self._box_select_tool:
             return False
         tool_name = ""
         try:
             tool_name = (tool.toolName() or "").lower()
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError):
+            tool_name = ""
         cls_name = ""
         try:
             if tool.metaObject() is not None:
                 cls_name = (tool.metaObject().className() or "").lower()
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError):
+            cls_name = ""
         return "vertex" in tool_name or "vertex" in cls_name or "node" in cls_name
 
     def eventFilter(self, obj, event):
+        if self._disposed or is_deleted(self):
+            return False
         try:
             if (
-                self.canvas is not None
+                not is_deleted(self.canvas)
                 and obj is self.canvas.viewport()
                 and event.type() == EVENT_MOUSE_RELEASE
                 and self.chk_sync_native.isChecked()
             ):
                 QtCore.QTimer.singleShot(0, self._attach_native_vertex_editor)
                 if event.button() == RIGHT_BUTTON and self._is_native_vertex_tool(self.canvas.mapTool()):
-                    pos = QtCore.QPoint(event.pos())
+                    pos = QtCore.QPoint(event_pos(event))
                     QtCore.QTimer.singleShot(0, lambda p=pos: self._on_vertex_tool_right_click(p))
         except RuntimeError:
             return False
         return super().eventFilter(obj, event)
 
     def _schedule_native_model_sync(self, *args):
-        if self.chk_sync_native.isChecked():
+        if not self._disposed and not is_deleted(self) and self.chk_sync_native.isChecked():
             QtCore.QTimer.singleShot(0, self._on_native_model_changed)
 
     def _on_native_model_changed(self):
@@ -1076,24 +1109,31 @@ class VertexEditorDockWidget(QgsDockWidget):
 
             if matched_rows:
                 self._select_table_rows(matched_rows, add_mode=False, toggle_mode=False)
-                self._set_status(
-                    self.tr("Synced {0} vertex row(s) from QGIS Vertex Editor.").format(len(matched_rows))
-                )
+                self._set_status(self.tr("Synced {0} vertex row(s) from QGIS Vertex Editor.").format(len(matched_rows)))
         finally:
             self._syncing_from_native = False
 
     def _try_autoload_feature_at(self, x: float, y: float) -> bool:
-        if self._layer is None:
+        if self._disposed or is_deleted(self) or self._layer is None or is_deleted(self._layer):
             return False
-        tol = max(1e-6, self.canvas.mapUnitsPerPixel() * 4.0) if self.canvas is not None else 1e-4
-        rect = QgsRectangle(x - tol, y - tol, x + tol, y + tol)
+        layer_pt = QgsPointXY(x, y)
+        tol = max(1e-6, self.canvas.mapUnitsPerPixel() * 4.0) if not is_deleted(self.canvas) else 1e-4
+        canvas_rect = QgsRectangle(x - tol, y - tol, x + tol, y + tol)
+        rect = canvas_rect
+        xform = self._canvas_to_layer_xform()
+        if xform is not None:
+            try:
+                rect = xform.transformBoundingBox(canvas_rect)
+                layer_pt = xform.transform(layer_pt)
+            except (RuntimeError, ValueError):
+                rect = canvas_rect
         for feat in self._layer.getFeatures(QgsFeatureRequest().setFilterRect(rect)):
             geom = feat.geometry()
             if geom is None or geom.isNull():
                 continue
             for v in geom.vertices():
-                if math.isclose(v.x(), x, rel_tol=1e-7, abs_tol=1e-5) and math.isclose(
-                    v.y(), y, rel_tol=1e-7, abs_tol=1e-5
+                if math.isclose(v.x(), layer_pt.x(), rel_tol=1e-7, abs_tol=1e-5) and math.isclose(
+                    v.y(), layer_pt.y(), rel_tol=1e-7, abs_tol=1e-5
                 ):
                     if (
                         feat.id() in self._picked_fids
@@ -1161,9 +1201,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         if final_rows:
             self.table.scrollTo(self._model.index(final_rows[0], 0))
 
-    def select_vertices_by_expression(
-        self, expression_text: str, mode: str = "replace"
-    ) -> Tuple[bool, str]:
+    def select_vertices_by_expression(self, expression_text: str, mode: str = "replace") -> Tuple[bool, str]:
         """Select vertex rows matching a QGIS expression using replace/add/remove/intersect."""
         records = self._model.records()
         if not records:
@@ -1284,8 +1322,12 @@ class VertexEditorDockWidget(QgsDockWidget):
                 self.tr("Click or drag a rectangle on the map to select vertex rows (Shift=add, Ctrl/Cmd=toggle).")
             )
         else:
-            if self._box_select_tool is not None and self.canvas.mapTool() is self._box_select_tool:
-                if self._prev_map_tool is not None:
+            if (
+                self._box_select_tool is not None
+                and not is_deleted(self.canvas)
+                and self.canvas.mapTool() is self._box_select_tool
+            ):
+                if self._prev_map_tool is not None and not is_deleted(self._prev_map_tool):
                     try:
                         self.canvas.setMapTool(self._prev_map_tool)
                     except RuntimeError:
@@ -1295,6 +1337,8 @@ class VertexEditorDockWidget(QgsDockWidget):
             self._prev_map_tool = None
 
     def _on_map_select_deactivated(self):
+        if self._disposed or is_deleted(self):
+            return
         if self.btn_map_select.isChecked():
             self.btn_map_select.blockSignals(True)
             self.btn_map_select.setChecked(False)
@@ -1306,7 +1350,9 @@ class VertexEditorDockWidget(QgsDockWidget):
         add_mode: bool = False,
         toggle_mode: bool = False,
     ):
-        if self._layer is None or self._model.rowCount() == 0:
+        if self._disposed or is_deleted(self):
+            return
+        if self._layer is None or is_deleted(self._layer) or self._model.rowCount() == 0:
             self._set_status(self.tr("Load feature vertices first before selecting on map."), warn=True)
             return
 
@@ -1315,8 +1361,8 @@ class VertexEditorDockWidget(QgsDockWidget):
         if xform is not None:
             try:
                 layer_rect = xform.transformBoundingBox(map_rect)
-            except Exception:
-                pass
+            except (RuntimeError, ValueError):
+                layer_rect = map_rect
 
         matched = []
         for row, rec in enumerate(self._model.records()):
@@ -1324,9 +1370,7 @@ class VertexEditorDockWidget(QgsDockWidget):
                 matched.append(row)
 
         self._select_table_rows(matched, add_mode=add_mode, toggle_mode=toggle_mode)
-        self._set_status(
-            self.tr("Selected {0} vertex row(s) from map.").format(len(self._selected_row_indices()))
-        )
+        self._set_status(self.tr("Selected {0} vertex row(s) from map.").format(len(self._selected_row_indices())))
 
     # ------------------------------------------------------------------
     # Active layer & feature loading
@@ -1347,11 +1391,19 @@ class VertexEditorDockWidget(QgsDockWidget):
         return None, None
 
     def set_active_layer(self, layer):
+        if self._disposed or is_deleted(self):
+            return
+        self._initial_loaded = True
         if self._layer is layer:
             return
         self._disconnect_layer_signals()
         self._picked_fid = None
-        if isinstance(layer, QgsVectorLayer) and layer.type() == VECTOR_LAYER_TYPE and layer.isValid():
+        if (
+            isinstance(layer, QgsVectorLayer)
+            and not is_deleted(layer)
+            and layer.type() == VECTOR_LAYER_TYPE
+            and layer.isValid()
+        ):
             self._layer = layer
             self._connect_layer_signals(layer)
             self.expr_edit.setLayer(layer)
@@ -1379,7 +1431,8 @@ class VertexEditorDockWidget(QgsDockWidget):
         layer.willBeDeleted.connect(self._on_layer_deleted)
 
     def _disconnect_layer_signals(self):
-        if self._layer is None:
+        if self._layer is None or is_deleted(self._layer):
+            self._layer = None
             return
         for sig, slot in (
             (self._layer.selectionChanged, self._schedule_refresh),
@@ -1395,31 +1448,37 @@ class VertexEditorDockWidget(QgsDockWidget):
                 pass
 
     def _on_layer_deleted(self):
+        if self._disposed or is_deleted(self):
+            return
         self._layer = None
         self._picked_fid = None
         self._update_layer_ui_state()
         self.refresh_vertices()
 
     def _on_editing_state_changed(self):
+        if self._disposed or is_deleted(self):
+            return
         self._update_layer_ui_state()
         self._schedule_refresh()
 
     def _schedule_refresh(self, *args):
-        if self._disposed or self._refresh_pending:
+        if self._disposed or self._refresh_pending or self._suppress_geometry_refresh:
             return
         self._refresh_pending = True
         QtCore.QTimer.singleShot(0, self._run_scheduled_refresh)
 
     def _run_scheduled_refresh(self):
         self._refresh_pending = False
-        if not self._disposed:
+        if not self._disposed and not is_deleted(self):
             self.refresh_vertices()
 
     def _update_layer_ui_state(self):
-        if self._layer is None:
+        if self._layer is None or is_deleted(self._layer):
             self.lbl_layer.setText(self.tr("No vector layer active"))
             self.btn_toggle_edit.setEnabled(False)
             self.btn_toggle_edit.setChecked(False)
+            if self.btn_pick_feature.isChecked():
+                self.btn_pick_feature.setChecked(False)
             self.btn_pick_feature.setEnabled(False)
             self.btn_map_select.setEnabled(False)
             self._model.set_editable(False)
@@ -1471,7 +1530,9 @@ class VertexEditorDockWidget(QgsDockWidget):
             self.btn_map_select.setChecked(False)
         self.btn_map_select.setEnabled(self._layer is not None and has_rows)
         self.btn_map_select.setToolTip(
-            self.tr("Vertex select tool: click or drag a box on the map to select vertex rows among loaded features (Shift=add, Ctrl/Cmd=toggle)")
+            self.tr(
+                "Vertex select tool: click or drag a box on the map to select vertex rows among loaded features (Shift=add, Ctrl/Cmd=toggle)"
+            )
             if has_rows
             else self.tr("Load feature(s) first before selecting vertices on the map")
         )
@@ -1505,12 +1566,13 @@ class VertexEditorDockWidget(QgsDockWidget):
                 reply = QtWidgets.QMessageBox.question(
                     self,
                     self.tr("Save Layer Edits"),
-                    self.tr("Save pending edits to '{0}' before stopping editing?").format(
-                        self._layer.name()
-                    ),
-                    MSG_YES | MSG_NO,
+                    self.tr("Save pending edits to '{0}' before stopping editing?").format(self._layer.name()),
+                    MSG_YES | MSG_NO | MSG_CANCEL,
                     MSG_YES,
                 )
+                if reply == MSG_CANCEL:
+                    self._update_layer_ui_state()
+                    return
                 if reply == MSG_YES:
                     if not self._layer.commitChanges():
                         self._set_status(
@@ -1571,9 +1633,7 @@ class VertexEditorDockWidget(QgsDockWidget):
                         "Select feature(s) on the map, or right-click a feature with QGIS's Vertex Tool."
                     )
                 )
-                self._set_status(
-                    self.tr("No features selected. Select feature(s) or right-click a feature.")
-                )
+                self._set_status(self.tr("No features selected. Select feature(s) or right-click a feature."))
                 return
         elif scope == self.SCOPE_PICKED:
             if not self._picked_fids:
@@ -1648,9 +1708,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         if scope != self.SCOPE_ALL or len(records) < MAX_ALL_FEATURES_VERTICES:
             if self._layer.isEditable():
                 self._set_status(
-                    self.tr("Loaded {0} vertex(es) from {1} feature(s).").format(
-                        len(records), len(feature_map)
-                    )
+                    self.tr("Loaded {0} vertex(es) from {1} feature(s).").format(len(records), len(feature_map))
                 )
             else:
                 self._set_status(
@@ -1699,8 +1757,8 @@ class VertexEditorDockWidget(QgsDockWidget):
                 self.tr("Click or drag a rectangle on the map to load feature(s) (Shift=add, Ctrl/Cmd=toggle).")
             )
         else:
-            if self._pick_tool is not None and self.canvas.mapTool() is self._pick_tool:
-                if self._prev_map_tool is not None:
+            if self._pick_tool is not None and not is_deleted(self.canvas) and self.canvas.mapTool() is self._pick_tool:
+                if self._prev_map_tool is not None and not is_deleted(self._prev_map_tool):
                     try:
                         self.canvas.setMapTool(self._prev_map_tool)
                     except RuntimeError:
@@ -1710,15 +1768,17 @@ class VertexEditorDockWidget(QgsDockWidget):
             self._prev_map_tool = None
 
     def _on_pick_tool_deactivated(self):
+        if self._disposed or is_deleted(self):
+            return
         if self.btn_pick_feature.isChecked():
             self.btn_pick_feature.blockSignals(True)
             self.btn_pick_feature.setChecked(False)
             self.btn_pick_feature.blockSignals(False)
 
     def _pick_feature_at_map_point(self, point: QgsPointXY, switch_to_picked: bool = True) -> bool:
-        if self._layer is None:
+        if self._disposed or is_deleted(self) or self._layer is None or is_deleted(self._layer):
             return False
-        tol = max(1e-6, self.canvas.mapUnitsPerPixel() * 14.0) if self.canvas is not None else 1e-4
+        tol = max(1e-6, self.canvas.mapUnitsPerPixel() * 14.0) if not is_deleted(self.canvas) else 1e-4
         canvas_rect = QgsRectangle(point.x() - tol, point.y() - tol, point.x() + tol, point.y() + tol)
         return self._pick_features_in_map_rect(
             canvas_rect,
@@ -1736,7 +1796,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         toggle_mode: bool = False,
         switch_to_picked: bool = True,
     ) -> bool:
-        if self._layer is None:
+        if self._disposed or is_deleted(self) or self._layer is None or is_deleted(self._layer):
             return False
 
         layer_rect = map_rect
@@ -1747,8 +1807,9 @@ class VertexEditorDockWidget(QgsDockWidget):
                 layer_rect = xform.transformBoundingBox(map_rect)
                 if click_point is not None:
                     layer_pt = xform.transform(click_point)
-            except Exception:
-                pass
+            except (RuntimeError, ValueError):
+                layer_rect = map_rect
+                layer_pt = click_point
 
         candidates: List[QgsFeature] = []
         for feat in self._layer.getFeatures(QgsFeatureRequest().setFilterRect(layer_rect)):
@@ -1833,9 +1894,12 @@ class VertexEditorDockWidget(QgsDockWidget):
         sel_model.select(new_sel, SEL_CLEAR_AND_SELECT)
 
     def _on_table_selection_changed(self, *args):
+        if self._disposed or is_deleted(self):
+            return
         self._update_canvas_highlights()
         self._update_interp_endpoint_defaults()
-        self._update_action_buttons(self._layer is not None and self._layer.isEditable())
+        editable = self._layer is not None and not is_deleted(self._layer) and self._layer.isEditable()
+        self._update_action_buttons(editable)
 
     # ------------------------------------------------------------------
     # Column visibility menu & persistence
@@ -1870,10 +1934,7 @@ class VertexEditorDockWidget(QgsDockWidget):
 
     def _save_column_preferences(self):
         settings = QtCore.QSettings("QGIS", "AdvancedVertexEditor")
-        serialized = {
-            str(col): ("auto" if val is None else bool(val))
-            for col, val in self._col_visibility.items()
-        }
+        serialized = {str(col): ("auto" if val is None else bool(val)) for col, val in self._col_visibility.items()}
         settings.setValue("columnVisibility", serialized)
 
     def _build_columns_menu(self) -> QtWidgets.QMenu:
@@ -1923,7 +1984,7 @@ class VertexEditorDockWidget(QgsDockWidget):
 
     def _on_header_context_menu(self, pos: QtCore.QPoint):
         global_pos = self.table.horizontalHeader().mapToGlobal(pos)
-        self._columns_menu.exec(global_pos)
+        exec_dialog(self._columns_menu, global_pos)
 
     def set_column_visible(self, col: int, visible: bool):
         if col in VertexTableModel.USER_TOGGLEABLE_COLUMNS:
@@ -1984,7 +2045,7 @@ class VertexEditorDockWidget(QgsDockWidget):
                 marker.hide()
                 if scene is not None:
                     scene.removeItem(marker)
-            except Exception:
+            except RuntimeError:
                 pass
         self._markers.clear()
         for rb in self._rubber_bands:
@@ -1993,19 +2054,19 @@ class VertexEditorDockWidget(QgsDockWidget):
                 rb.hide()
                 if scene is not None:
                     scene.removeItem(rb)
-            except Exception:
+            except RuntimeError:
                 pass
         self._rubber_bands.clear()
-        if self.canvas is not None:
+        if not is_deleted(self.canvas):
             try:
                 vp = self.canvas.viewport()
-                if vp is not None:
+                if not is_deleted(vp):
                     vp.update()
             except RuntimeError:
                 pass
 
     def _build_crs_xform(self, canvas_to_layer: bool) -> Optional[QgsCoordinateTransform]:
-        if self._layer is None or self.canvas is None:
+        if self._layer is None or is_deleted(self._layer) or is_deleted(self.canvas):
             return None
         try:
             canvas_crs = self.canvas.mapSettings().destinationCrs()
@@ -2013,8 +2074,8 @@ class VertexEditorDockWidget(QgsDockWidget):
             src_crs, dst_crs = (canvas_crs, layer_crs) if canvas_to_layer else (layer_crs, canvas_crs)
             if src_crs.isValid() and dst_crs.isValid() and src_crs != dst_crs:
                 return QgsCoordinateTransform(src_crs, dst_crs, QgsProject.instance())
-        except Exception:
-            pass
+        except (AttributeError, RuntimeError):
+            return None
         return None
 
     def _canvas_to_layer_xform(self) -> Optional[QgsCoordinateTransform]:
@@ -2025,7 +2086,14 @@ class VertexEditorDockWidget(QgsDockWidget):
 
     def _update_canvas_highlights(self):
         self._clear_canvas_highlights()
-        if self._disposed or not self.isVisible() or self._layer is None or self.canvas is None:
+        if (
+            self._disposed
+            or is_deleted(self)
+            or not self.isVisible()
+            or self._layer is None
+            or is_deleted(self._layer)
+            or is_deleted(self.canvas)
+        ):
             return
         recs = self._model.records()
         if not recs:
@@ -2042,8 +2110,8 @@ class VertexEditorDockWidget(QgsDockWidget):
             if xform is not None:
                 try:
                     pt = xform.transform(pt)
-                except Exception:
-                    pass
+                except (RuntimeError, ValueError):
+                    pt = QgsPointXY(rec.x, rec.y)
             key = (round(pt.x(), 9), round(pt.y(), 9))
             if row in selected_rows:
                 selected_map.setdefault(key, pt)
@@ -2112,7 +2180,9 @@ class VertexEditorDockWidget(QgsDockWidget):
         rect = QgsRectangle(min(xs), min(ys), max(xs), max(ys))
         if rect.width() == 0 and rect.height() == 0:
             buf = max(self.canvas.extent().width(), self.canvas.extent().height()) * 0.05 or 1.0
-            rect = QgsRectangle(rect.xMinimum() - buf, rect.yMinimum() - buf, rect.xMaximum() + buf, rect.yMaximum() + buf)
+            rect = QgsRectangle(
+                rect.xMinimum() - buf, rect.yMinimum() - buf, rect.xMaximum() + buf, rect.yMaximum() + buf
+            )
         else:
             rect.scale(1.2)
 
@@ -2120,8 +2190,8 @@ class VertexEditorDockWidget(QgsDockWidget):
         if xform is not None:
             try:
                 rect = xform.transformBoundingBox(rect)
-            except Exception:
-                pass
+            except (RuntimeError, ValueError):
+                rect = rect
         self.canvas.setExtent(rect)
         self.canvas.refresh()
 
@@ -2219,7 +2289,9 @@ class VertexEditorDockWidget(QgsDockWidget):
     # ------------------------------------------------------------------
     # Preview & Apply calculation logic
     # ------------------------------------------------------------------
-    def _compute_current_plan(self) -> Tuple[Optional[Dict[int, Tuple[str, Optional[float], Optional[str]]]], Optional[str]]:
+    def _compute_current_plan(
+        self,
+    ) -> Tuple[Optional[Dict[int, Tuple[str, Optional[float], Optional[str]]]], Optional[str]]:
         target_rows = self._target_row_indices()
         if not target_rows:
             return None, self.tr("Select at least one row (or switch Apply to 'All listed rows').")
@@ -2347,128 +2419,144 @@ class VertexEditorDockWidget(QgsDockWidget):
 
         tab_name = self.tabs.tabText(self.tabs.currentIndex())
         cmd_text = self.tr("Vertex {0} ({1})").format(tab_name, self.combo_axis.currentText())
-        if axis_key == "RADIUS":
-            ok, msg, _ = apply_radius_updates(
-                layer=self._layer,
-                records=self._model.records(),
-                updates_by_row=updates,
-                command_text=cmd_text,
-            )
-        else:
-            ok, msg, _ = apply_axis_updates(
-                layer=self._layer,
-                records=self._model.records(),
-                updates_by_row=updates,
-                axis=apply_axis,
-                command_text=cmd_text,
-            )
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-            if err_count:
-                self._set_status(
-                    self.tr("{0} ({1} skipped due to errors)").format(msg, err_count)
+        self._suppress_geometry_refresh = True
+        try:
+            if axis_key == "RADIUS":
+                ok, msg, _ = apply_radius_updates(
+                    layer=self._layer,
+                    records=self._model.records(),
+                    updates_by_row=updates,
+                    command_text=cmd_text,
                 )
             else:
-                self._set_status(msg)
-        else:
-            self._set_status(msg, error=True)
+                ok, msg, _ = apply_axis_updates(
+                    layer=self._layer,
+                    records=self._model.records(),
+                    updates_by_row=updates,
+                    axis=apply_axis,
+                    command_text=cmd_text,
+                )
+            if ok:
+                if not is_deleted(self.canvas):
+                    self.canvas.refresh()
+                self.refresh_vertices()
+                if err_count:
+                    self._set_status(self.tr("{0} ({1} skipped due to errors)").format(msg, err_count))
+                else:
+                    self._set_status(msg)
+            else:
+                self._set_status(msg, error=True)
+        finally:
+            self._suppress_geometry_refresh = False
 
     # ------------------------------------------------------------------
     # Inline & structural vertex edits
     # ------------------------------------------------------------------
+    def _finish_sync_geometry_edit(self, ok: bool, success_msg: str, fail_msg: str):
+        if ok:
+            if not is_deleted(self.canvas):
+                self.canvas.refresh()
+            self.refresh_vertices()
+            self._set_status(success_msg)
+        else:
+            self._set_status(fail_msg, error=True)
+
     def _on_inline_edit(self, row: int, axis: str, new_val: float):
         if self._layer is None or not self._layer.isEditable():
             return
-        ok, msg, _ = apply_axis_updates(
-            layer=self._layer,
-            records=self._model.records(),
-            updates_by_row={row: new_val},
-            axis=axis,
-            command_text=self.tr("Edit vertex {0}").format(axis),
-        )
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-            self._set_status(self.tr("Updated vertex {0} to {1}.").format(axis, new_val))
-        else:
-            self._set_status(msg, error=True)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg, _ = apply_axis_updates(
+                layer=self._layer,
+                records=self._model.records(),
+                updates_by_row={row: new_val},
+                axis=axis,
+                command_text=self.tr("Edit vertex {0}").format(axis),
+            )
+            self._finish_sync_geometry_edit(ok, self.tr("Updated vertex {0} to {1}.").format(axis, new_val), msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_slope_inline_edit(self, row: int, direction: str, slope_pct: float):
         if self._layer is None or not self._layer.isEditable():
             return
-        ok, msg, _ = apply_slope_edit(
-            layer=self._layer,
-            records=self._model.records(),
-            row=row,
-            direction=direction,
-            slope_pct=slope_pct,
-        )
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-            label = self.tr("Slope Behind") if direction == "behind" else self.tr("Slope Ahead")
-            self._set_status(
-                self.tr("Updated {0} to {1:.3f}% ({2}).").format(label, slope_pct, msg)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg, _ = apply_slope_edit(
+                layer=self._layer,
+                records=self._model.records(),
+                row=row,
+                direction=direction,
+                slope_pct=slope_pct,
             )
-        else:
-            self._set_status(msg, error=True)
+            label = self.tr("Slope Behind") if direction == "behind" else self.tr("Slope Ahead")
+            self._finish_sync_geometry_edit(
+                ok, self.tr("Updated {0} to {1:.3f}% ({2}).").format(label, slope_pct, msg), msg
+            )
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_radius_inline_edit(self, row: int, new_radius: float):
         if self._layer is None or not self._layer.isEditable():
             return
-        ok, msg, _ = apply_radius_edit(
-            layer=self._layer,
-            records=self._model.records(),
-            row=row,
-            new_radius=new_radius,
-        )
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-            self._set_status(self.tr("Updated radius to {0:.4f} ({1}).").format(new_radius, msg))
-        else:
-            self._set_status(msg, error=True)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg, _ = apply_radius_edit(
+                layer=self._layer,
+                records=self._model.records(),
+                row=row,
+                new_radius=new_radius,
+            )
+            self._finish_sync_geometry_edit(
+                ok, self.tr("Updated radius to {0:.4f} ({1}).").format(new_radius, msg), msg
+            )
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_insert_midpoint(self):
         rows = self._selected_row_indices()
-        ok, msg = insert_midpoint_vertices(self._layer, self._model.records(), rows)
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-        self._set_status(msg, error=not ok)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg = insert_midpoint_vertices(self._layer, self._model.records(), rows)
+            self._finish_sync_geometry_edit(ok, msg, msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_delete_vertices(self):
         rows = self._selected_row_indices()
-        ok, msg = delete_selected_vertices(self._layer, self._model.records(), rows)
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-        self._set_status(msg, error=not ok)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg = delete_selected_vertices(self._layer, self._model.records(), rows)
+            self._finish_sync_geometry_edit(ok, msg, msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_reverse_order(self):
         rows = self._selected_row_indices() or list(range(self._model.rowCount()))
-        ok, msg = reverse_ring_order(self._layer, self._model.records(), rows)
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-        self._set_status(msg, error=not ok)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg = reverse_ring_order(self._layer, self._model.records(), rows)
+            self._finish_sync_geometry_edit(ok, msg, msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_flip_arc(self):
         rows = self._selected_row_indices()
-        ok, msg = flip_curve_arcs(self._layer, self._model.records(), rows)
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-        self._set_status(msg, error=not ok)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg = flip_curve_arcs(self._layer, self._model.records(), rows)
+            self._finish_sync_geometry_edit(ok, msg, msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_toggle_major_minor(self):
         rows = self._selected_row_indices()
-        ok, msg = toggle_curve_major_minor(self._layer, self._model.records(), rows)
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-        self._set_status(msg, error=not ok)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg = toggle_curve_major_minor(self._layer, self._model.records(), rows)
+            self._finish_sync_geometry_edit(ok, msg, msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _on_insert_at_distance(self):
         if self._layer is None or not self._layer.isEditable():
@@ -2504,10 +2592,8 @@ class VertexEditorDockWidget(QgsDockWidget):
             combo_ref.setEnabled(False)
         form.addRow(self.tr("Reference:"), combo_ref)
 
-        hint_lbl = QtWidgets.QLabel(
-            self.tr("Part/ring total 2D length: {0:.4f}").format(ring_len), dlg
-        )
-        hint_lbl.setStyleSheet("color: palette(mid); font-size: 11px;")
+        hint_lbl = QtWidgets.QLabel(self.tr("Part/ring total 2D length: {0:.4f}").format(ring_len), dlg)
+        hint_lbl.setStyleSheet("font-size: 11px;")
         form.addRow(hint_lbl)
 
         buttons = QtWidgets.QDialogButtonBox(BTN_OK | BTN_CANCEL, dlg)
@@ -2519,17 +2605,18 @@ class VertexEditorDockWidget(QgsDockWidget):
             return
 
         from_sel = bool(combo_ref.currentData())
-        ok, msg = insert_vertex_at_distance(
-            layer=self._layer,
-            records=records,
-            target_rows=sel_rows,
-            distance=spin_dist.value(),
-            from_selected=from_sel,
-        )
-        if ok:
-            self.canvas.refresh()
-            self.refresh_vertices()
-        self._set_status(msg, error=not ok)
+        self._suppress_geometry_refresh = True
+        try:
+            ok, msg = insert_vertex_at_distance(
+                layer=self._layer,
+                records=records,
+                target_rows=sel_rows,
+                distance=spin_dist.value(),
+                from_selected=from_sel,
+            )
+            self._finish_sync_geometry_edit(ok, msg, msg)
+        finally:
+            self._suppress_geometry_refresh = False
 
     def _show_table_context_menu(self, pos: QtCore.QPoint):
         menu = QtWidgets.QMenu(self)
@@ -2538,9 +2625,7 @@ class VertexEditorDockWidget(QgsDockWidget):
         has_sel = bool(self._selected_row_indices())
         has_sel_curve = self._has_selected_curve_vertex()
 
-        act_mid = menu.addAction(
-            theme_icon("mActionAdd.svg"), self.tr("Insert Midpoint"), self._on_insert_midpoint
-        )
+        act_mid = menu.addAction(theme_icon("mActionAdd.svg"), self.tr("Insert Midpoint"), self._on_insert_midpoint)
         act_mid.setEnabled(editable and has_sel)
 
         act_dist = menu.addAction(
@@ -2566,9 +2651,7 @@ class VertexEditorDockWidget(QgsDockWidget):
 
         if self._has_any_curve_vertex():
             menu.addSeparator()
-            act_flip = menu.addAction(
-                theme_icon("symbologyEdit.svg"), self.tr("Flip Arc Side"), self._on_flip_arc
-            )
+            act_flip = menu.addAction(theme_icon("symbologyEdit.svg"), self.tr("Flip Arc Side"), self._on_flip_arc)
             act_flip.setEnabled(editable and has_sel_curve)
 
             act_mm = menu.addAction(
@@ -2585,9 +2668,7 @@ class VertexEditorDockWidget(QgsDockWidget):
             self._on_select_by_expression,
         )
         act_expr_sel.setEnabled(has_rows)
-        act_all = menu.addAction(
-            theme_icon("mActionSelectAll.svg"), self.tr("Select All"), self.table.selectAll
-        )
+        act_all = menu.addAction(theme_icon("mActionSelectAll.svg"), self.tr("Select All"), self.table.selectAll)
         act_all.setEnabled(has_rows)
         act_inv = menu.addAction(
             theme_icon("mActionInvertSelection.svg"), self.tr("Invert Selection"), self._invert_selection
@@ -2608,12 +2689,11 @@ class VertexEditorDockWidget(QgsDockWidget):
     # Lifecycle & status
     # ------------------------------------------------------------------
     def _set_status(self, message: str, error: bool = False, warn: bool = False):
-        if error:
-            self.lbl_status.setStyleSheet("color: #dc2626; font-size: 11px;")
-        elif warn:
-            self.lbl_status.setStyleSheet("color: #b45309; font-size: 11px;")
+        if error or warn:
+            col = self._palette_tone_color(error=error, warn=warn)
+            self.lbl_status.setStyleSheet(f"color: {col}; font-size: 11px;")
         else:
-            self.lbl_status.setStyleSheet("color: palette(mid); font-size: 11px;")
+            self.lbl_status.setStyleSheet("font-size: 11px;")
         self.lbl_status.setText(message)
 
     def _on_visibility_changed(self, visible: bool):
@@ -2631,26 +2711,31 @@ class VertexEditorDockWidget(QgsDockWidget):
 
     def cleanup(self):
         self._disposed = True
-        if self.canvas is not None:
+        if not is_deleted(self.canvas):
             try:
                 vp = self.canvas.viewport()
-                if vp is not None:
+                if not is_deleted(vp):
                     vp.removeEventFilter(self)
-            except Exception:
+            except RuntimeError:
                 pass
-        if self.btn_pick_feature.isChecked():
+        if not is_deleted(self.btn_pick_feature) and self.btn_pick_feature.isChecked():
             self.btn_pick_feature.setChecked(False)
-        if self.btn_map_select.isChecked():
+        if not is_deleted(self.btn_map_select) and self.btn_map_select.isChecked():
             self.btn_map_select.setChecked(False)
         self._disconnect_native_vertex_editor()
         self._disconnect_layer_signals()
-        for sig, slot in (
-            (self.iface.currentLayerChanged, self.set_active_layer),
-            (self.canvas.mapToolSet, self._on_canvas_map_tool_changed),
-            (self.canvas.destinationCrsChanged, self._update_canvas_highlights),
-        ):
+        if not is_deleted(self.iface):
             try:
-                sig.disconnect(slot)
+                self.iface.currentLayerChanged.disconnect(self.set_active_layer)
             except (TypeError, RuntimeError):
                 pass
+        if not is_deleted(self.canvas):
+            for sig, slot in (
+                (self.canvas.mapToolSet, self._on_canvas_map_tool_changed),
+                (self.canvas.destinationCrsChanged, self._update_canvas_highlights),
+            ):
+                try:
+                    sig.disconnect(slot)
+                except (TypeError, RuntimeError):
+                    pass
         self._clear_canvas_highlights()
