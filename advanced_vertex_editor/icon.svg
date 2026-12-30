@@ -1,21 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1e40af"/>
-      <stop offset="100%" stop-color="#0284c7"/>
-    </linearGradient>
-  </defs>
-  <rect x="4" y="4" width="56" height="56" rx="12" fill="url(#bg)"/>
-  <!-- Polyline segments -->
-  <polyline points="14,44 26,22 40,34 50,16"
-            fill="none" stroke="#e0f2fe" stroke-width="3.5"
-            stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Vertices -->
-  <rect x="10" y="40" width="8" height="8" rx="1.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
-  <rect x="22" y="18" width="8" height="8" rx="1.5" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5"/>
-  <rect x="36" y="30" width="8" height="8" rx="1.5" fill="#fbbf24" stroke="#0f172a" stroke-width="1.5"/>
-  <rect x="46" y="12" width="8" height="8" rx="1.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
-  <!-- Calculator / sigma badge -->
-  <circle cx="48" cy="48" r="12" fill="#f59e0b" stroke="#ffffff" stroke-width="2"/>
-  <text x="48" y="53" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="14" fill="#0f172a">fx</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="24" height="24" version="1.1" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+ <!-- Subtle light halo behind segment line for dark-theme legibility -->
+ <!-- Polyline path styled after QGIS mActionVertexTool.svg -->
+ <!-- Two unselected Tango Scarlet Red hollow circles -->
+ <!-- One selected Tango Sky Blue hollow circle -->
+ <!-- QGIS Expression symbol (&#949; from mIconExpression.svg, Tango Plum #5c3566) in bottom-right -->
+ <g transform="matrix(.6555 0 0 .903 11.599 -928.78)" stroke-width="2.311">
+  <path transform="translate(0 1036.4)" d="m9.2626 15.232 1.5029-5.4828h-2.0656l1.2078-5.9804h4.0763l-1.4342 3.5919h2.7766z" fill="#fce94f" stroke="#ecde22" stroke-linecap="square" stroke-linejoin="round" stroke-miterlimit="5.87" stroke-width="2.311"/>
+  <path transform="translate(0 1036.4)" d="m9.2626 15.232 1.5029-5.4828h-2.0656l1.2078-5.9804h4.0763l-1.4342 3.5919h2.7766z" fill="#ff2912"/>
+ </g>
+ <g transform="matrix(.98997 0 0 .98997 .22477 .2207)">
+  <g fill="none">
+   <path d="m4.8 18.6 3.8-13 10.6-0.2" stroke="#eeeeec" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".5" stroke-width="2.6"/>
+   <path d="m4.8 18.6 3.8-13 10.6-0.2" stroke="#5c5c5c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"/>
+   <circle cx="4.8" cy="18.6" r="2.3" stroke="#c00" stroke-width="1.8"/>
+   <circle cx="19.2" cy="5.4" r="2.3" stroke="#c00" stroke-width="1.8"/>
+   <circle cx="8.6" cy="5.6" r="2.9" stroke="#3465a4" stroke-width="2"/>
+  </g>
+  <g transform="matrix(.52488 0 0 .52488 4.3387 6.3916)">
+   <path d="m13.269 15.218c-2.248-0.799-3.374-2.011-3.374-3.632 0-1.279 0.594-2.301 1.78-3.067 1.198-0.764 2.683-1.147 4.451-1.147 1.606 0 2.88 0.269 3.828 0.804 0.949 0.526 1.423 1.161 1.423 1.903 0 0.388-0.147 0.729-0.446 1.028-0.295 0.285-0.639 0.428-1.026 0.428-0.64 0-1.165-0.446-1.576-1.337-0.567-1.233-1.42-1.85-2.559-1.85-0.901 0-1.645 0.296-2.227 0.89-0.583 0.594-0.875 1.423-0.875 2.485 0 2.089 1.081 3.135 3.239 3.135 0.227 0 0.488-0.023 0.783-0.069 0.513-0.067 0.911-0.102 1.196-0.102 0.693 0 1.042 0.199 1.042 0.599 0 0.445-0.354 0.667-1.061 0.667-0.25 0-0.624-0.04-1.125-0.12-0.377-0.069-0.667-0.103-0.871-0.103-2.285 0-3.426 1.16-3.426 3.485 0 1.13 0.303 2.044 0.909 2.741 0.604 0.685 1.452 1.028 2.534 1.028 1.355 0 2.251-0.704 2.697-2.109 0.229-0.741 0.479-1.256 0.753-1.542 0.287-0.284 0.664-0.428 1.133-0.428 0.388 0 0.733 0.144 1.044 0.428 0.32 0.274 0.479 0.629 0.479 1.062 0 1.04-0.583 1.902-1.747 2.589-1.166 0.672-2.573 1.009-4.224 1.009-1.813 0-3.43-0.433-4.843-1.301-1.404-0.869-2.107-2.029-2.107-3.478 0-1.812 1.399-3.142 4.196-3.996" fill="#5c3566"/>
+   <g fill="#fff">
+    <path d="m11.848 10.234c-2.118 2.288-1.636-0.376-0.367-1.294 1.315-0.951 2.053-0.927 2.043-0.637-0.01 0.34-1.007 1.212-1.676 1.931z" opacity=".5"/>
+    <path d="m11.137 17.604c-2.121 2.286-1.757 0.171-0.485-0.741 1.313-0.946 2.052-0.924 2.042-0.632-0.011 0.336-0.893 0.658-1.557 1.373z" opacity=".5"/>
+    <path d="m20.446 20.159c-2.045 2.282-1.89 0.114-0.575-0.727 1.004-0.641 1.3-0.084 0.575 0.727z" opacity=".5"/>
+   </g>
+  </g>
+ </g>
 </svg>
