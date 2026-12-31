@@ -4,7 +4,7 @@ qgisMinimumVersion=3.28
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Companion Vertex Editor dock panel with bulk vertex editing, linear interpolation, and QGIS expression calculations for X, Y, Z, and M coordinates.
-version=0.1.0
+version=0.1.1
 author=Sebastian Gutwein
 email=15817745+baswein@users.noreply.github.com
 license=GPL-2.0-or-later
@@ -18,5 +18,7 @@ icon=icon.svg
 experimental=False
 deprecated=False
 hasProcessingProvider=no
-changelog=0.1.0
+changelog=0.1.1
+    - Clean up and fixes
+    0.1.0
     - Initial release of Advanced Vertex Editor
