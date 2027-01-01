@@ -1,4 +1,4 @@
-"""Unit tests for Advanced Vertex Editor model, calculator, and layer edits."""
+"""Unit tests for Vertex-o-Rama model, calculator, and layer edits."""
 
 import math
 import os
@@ -15,7 +15,7 @@ for p in (TESTS_DIR, REPO_ROOT):
 
 from _qgis_env import ensure_qgis  # noqa: E402
 
-from advanced_vertex_editor.vertex_calculator import (  # noqa: E402
+from vertex_o_rama.vertex_calculator import (  # noqa: E402
     OP_ADD,
     OP_CLAMP,
     OP_COPY,
@@ -38,7 +38,7 @@ from advanced_vertex_editor.vertex_calculator import (  # noqa: E402
     toggle_curve_major_minor,
     validate_radius_updates,
 )
-from advanced_vertex_editor.vertex_model import (  # noqa: E402
+from vertex_o_rama.vertex_model import (  # noqa: E402
     VertexTableModel,
     extract_vertices_from_features,
 )

@@ -1,4 +1,4 @@
-"""Main QGIS plugin class for Advanced Vertex Editor."""
+"""Main QGIS plugin class for Vertex-o-Rama."""
 
 import os
 
@@ -8,7 +8,7 @@ from .qt_compat import DOCK_RIGHT, QAction, is_deleted
 from .vertex_editor_dock import VertexEditorDockWidget
 
 
-class AdvancedVertexEditorPlugin:
+class VertexORamaPlugin:
     """QGIS plugin providing a companion Vertex Editor with bulk edit & field calculations."""
 
     def __init__(self, iface):
@@ -22,7 +22,7 @@ class AdvancedVertexEditorPlugin:
 
     def tr(self, message: str) -> str:
         """Translate a string using Qt's translation system."""
-        return QtCore.QCoreApplication.translate("AdvancedVertexEditorPlugin", message)
+        return QtCore.QCoreApplication.translate("VertexORamaPlugin", message)
 
     def _install_translator(self):
         locale = QtCore.QSettings().value("locale/userLocale", "")
@@ -38,7 +38,7 @@ class AdvancedVertexEditorPlugin:
                 candidates.append(c)
 
         for candidate in candidates:
-            qm_path = os.path.join(i18n_dir, f"advanced_vertex_editor_{candidate}.qm")
+            qm_path = os.path.join(i18n_dir, f"vertex_o_rama_{candidate}.qm")
             if os.path.exists(qm_path):
                 translator = QtCore.QTranslator()
                 if translator.load(qm_path):
@@ -51,13 +51,11 @@ class AdvancedVertexEditorPlugin:
         icon_path = os.path.join(self.plugin_dir, "icon.svg")
         icon = QtGui.QIcon(icon_path)
 
-        title = self.tr("Advanced Vertex Editor")
-        self._menu_name = self.tr("&Advanced Vertex Editor")
+        title = self.tr("Vertex-o-Rama")
+        self._menu_name = self.tr("&Vertex-o-Rama")
         self.action = QAction(icon, title, self.iface.mainWindow())
         self.action.setCheckable(True)
-        self.action.setToolTip(
-            self.tr("Open Advanced Vertex Editor panel for bulk vertex editing and field calculations")
-        )
+        self.action.setToolTip(self.tr("Open Vertex-o-Rama panel for bulk vertex editing and field calculations"))
         self.action.toggled.connect(self._on_action_toggled)
 
         self.iface.addToolBarIcon(self.action)
@@ -98,7 +96,7 @@ class AdvancedVertexEditorPlugin:
             except (TypeError, RuntimeError):
                 pass
             if not is_deleted(self.iface):
-                menu_name = getattr(self, "_menu_name", self.tr("&Advanced Vertex Editor"))
+                menu_name = getattr(self, "_menu_name", self.tr("&Vertex-o-Rama"))
                 try:
                     self.iface.removePluginVectorMenu(menu_name, self.action)
                 except RuntimeError:

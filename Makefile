@@ -1,4 +1,4 @@
-PLUGIN_NAME := advanced_vertex_editor
+PLUGIN_NAME := vertex_o_rama
 VERSION := $(shell sed -n 's/^version=//p' $(PLUGIN_NAME)/metadata.txt | head -n 1)
 
 QGIS4_PYTHON ?= $(firstword $(wildcard /Applications/QGIS-final-*.app/Contents/MacOS/python /Applications/QGIS.app/Contents/MacOS/python))
@@ -58,14 +58,14 @@ package: i18n-compile
 
 deploy:
 	mkdir -p "$(QGIS_PROFILE_PLUGINS)"
-	rm -rf "$(QGIS_PROFILE_PLUGINS)/$(PLUGIN_NAME)"
+	rm -rf "$(QGIS_PROFILE_PLUGINS)/$(PLUGIN_NAME)" "$(QGIS_PROFILE_PLUGINS)/advanced_vertex_editor"
 	cp -R $(PLUGIN_NAME) "$(QGIS_PROFILE_PLUGINS)/$(PLUGIN_NAME)"
 
 deploy4:
 	mkdir -p "$(QGIS4_PROFILE_PLUGINS)"
-	rm -rf "$(QGIS4_PROFILE_PLUGINS)/$(PLUGIN_NAME)"
+	rm -rf "$(QGIS4_PROFILE_PLUGINS)/$(PLUGIN_NAME)" "$(QGIS4_PROFILE_PLUGINS)/advanced_vertex_editor"
 	cp -R $(PLUGIN_NAME) "$(QGIS4_PROFILE_PLUGINS)/$(PLUGIN_NAME)"
 
 clean:
-	rm -rf dist build .pytest_cache symbology-style.db advanced_vertex_editor.zip
+	rm -rf dist build .pytest_cache symbology-style.db vertex_o_rama.zip advanced_vertex_editor.zip
 	find . -type d -name "__pycache__" -prune -exec rm -rf {} +

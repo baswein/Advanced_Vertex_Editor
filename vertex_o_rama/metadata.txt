@@ -1,5 +1,5 @@
 [general]
-name=Advanced Vertex Editor
+name=Vertex-o-Rama
 qgisMinimumVersion=3.28
 qgisMaximumVersion=4.99
 supportsQt6=True
@@ -8,7 +8,7 @@ version=0.1.1
 author=Sebastian Gutwein
 email=15817745+baswein@users.noreply.github.com
 license=GPL-2.0-or-later
-about=Advanced Vertex Editor expands QGIS's vertex editing workflow with a multi-select companion dock panel. Inspect vertices across selected or picked features, bulk edit X/Y/Z/M coordinates (Set, Add, Multiply, Round, Clamp, Copy), linearly interpolate Z/M/X/Y values by distance or vertex index, evaluate full QGIS expressions using both feature attributes and vertex variables (@vertex_x, @vertex_y, @vertex_z, @vertex_m, @vertex_index, @distance_from_start, @total_length, etc.), preview changes before applying, and undo/redo entire batch operations in a single edit command.
+about=Vertex-o-Rama expands QGIS's vertex editing workflow with a multi-select companion dock panel. Inspect vertices across selected or picked features, bulk edit X/Y/Z/M coordinates (Set, Add, Multiply, Round, Clamp, Copy), linearly interpolate Z/M/X/Y values by distance or vertex index, evaluate full QGIS expressions using both feature attributes and vertex variables (@vertex_x, @vertex_y, @vertex_z, @vertex_m, @vertex_index, @distance_from_start, @total_length, etc.), preview changes before applying, and undo/redo entire batch operations in a single edit command.
 tracker=https://github.com/baswein/Advanced_Vertex_Editor/issues
 repository=https://github.com/baswein/Advanced_Vertex_Editor
 homepage=https://github.com/baswein/Advanced_Vertex_Editor
@@ -19,6 +19,7 @@ experimental=False
 deprecated=False
 hasProcessingProvider=no
 changelog=0.1.1
+    - Rename plugin and package to Vertex-o-Rama (`vertex_o_rama`)
     - Clean up and fixes
     0.1.0
-    - Initial release of Advanced Vertex Editor
+    - Initial release of Vertex-o-Rama

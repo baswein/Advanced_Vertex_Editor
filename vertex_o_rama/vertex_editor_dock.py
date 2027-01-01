@@ -237,8 +237,8 @@ class VertexEditorDockWidget(QgsDockWidget):
 
     def __init__(self, iface, parent=None, defer_load: bool = False):
         super().__init__(parent)
-        self.setWindowTitle(self.tr("Advanced Vertex Editor"))
-        self.setObjectName("AdvancedVertexEditorDock")
+        self.setWindowTitle(self.tr("Vertex-o-Rama"))
+        self.setObjectName("VertexORamaDock")
         self.iface = iface
         self.canvas = iface.mapCanvas()
 

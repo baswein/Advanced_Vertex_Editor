@@ -1,4 +1,4 @@
-"""UI smoke tests for AdvancedVertexEditorPlugin and VertexEditorDockWidget."""
+"""UI smoke tests for VertexORamaPlugin and VertexEditorDockWidget."""
 
 import os
 import sys
@@ -16,8 +16,8 @@ for p in (TESTS_DIR, REPO_ROOT):
 
 from _qgis_env import ensure_qgis  # noqa: E402
 
-from advanced_vertex_editor import classFactory  # noqa: E402
-from advanced_vertex_editor.vertex_model import VertexTableModel  # noqa: E402
+from vertex_o_rama import classFactory  # noqa: E402
+from vertex_o_rama.vertex_model import VertexTableModel  # noqa: E402
 
 
 def setUpModule():
@@ -318,30 +318,30 @@ class TestPluginUI(unittest.TestCase):
         import tempfile
         from unittest import mock
 
-        from advanced_vertex_editor.qt_compat import ORIENT_HORIZONTAL
-        from advanced_vertex_editor.vertex_calculator import apply_axis_updates
         from scripts.compile_qm import compile_ts_to_qm
+        from vertex_o_rama.qt_compat import ORIENT_HORIZONTAL
+        from vertex_o_rama.vertex_calculator import apply_axis_updates
 
         tmp_dir_ctx = tempfile.TemporaryDirectory()
         tmp_dir = tmp_dir_ctx.name
         i18n_dir = os.path.join(tmp_dir, "i18n")
         os.makedirs(i18n_dir, exist_ok=True)
-        qm_path = os.path.join(i18n_dir, "advanced_vertex_editor_zz_ZZ.qm")
+        qm_path = os.path.join(i18n_dir, "vertex_o_rama_zz_ZZ.qm")
 
         ts_xml = """<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="zz_ZZ">
 <context>
-    <name>AdvancedVertexEditorPlugin</name>
+    <name>VertexORamaPlugin</name>
     <message>
-        <source>Advanced Vertex Editor</source>
+        <source>Vertex-o-Rama</source>
         <translation>Editor de Vertices Test</translation>
     </message>
 </context>
 <context>
     <name>VertexEditorDockWidget</name>
     <message>
-        <source>Advanced Vertex Editor</source>
+        <source>Vertex-o-Rama</source>
         <translation>Panel de Vertices Test</translation>
     </message>
     <message>
@@ -379,7 +379,7 @@ class TestPluginUI(unittest.TestCase):
 
             settings.setValue("locale/userLocale", "zz_ZZ")
             iface = _DummyIface()
-            with mock.patch("advanced_vertex_editor.plugin.os.path.dirname", return_value=tmp_dir):
+            with mock.patch("vertex_o_rama.plugin.os.path.dirname", return_value=tmp_dir):
                 plugin = classFactory(iface)
             plugin.initGui()
 
@@ -468,8 +468,8 @@ class TestPluginUI(unittest.TestCase):
         QtWidgets.QApplication.processEvents()
 
     def test_multi_round_box_pick_and_large_rubber_band_highlights(self):
-        from advanced_vertex_editor.qt_compat import LEFT_BUTTON
-        from advanced_vertex_editor.vertex_editor_dock import MAX_INDIVIDUAL_MARKERS
+        from vertex_o_rama.qt_compat import LEFT_BUTTON
+        from vertex_o_rama.vertex_editor_dock import MAX_INDIVIDUAL_MARKERS
 
         iface = _DummyIface()
         plugin = classFactory(iface)

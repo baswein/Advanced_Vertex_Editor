@@ -1,4 +1,4 @@
-# Advanced Vertex Editor
+# Vertex-o-Rama
 
 A QGIS plugin that adds a companion dock panel to inspect vertices, bulk edit coordinates (`X`, `Y`, `Z`, `M`), edit Civil 3D–style segment slopes and arc radii, and run QGIS expressions across multiple vertices at once.
 
@@ -18,26 +18,26 @@ Compatible with **QGIS 3.28+ (Qt5)** and **QGIS 4.x (Qt6)**.
 
 ## Installation
 
-- **From ZIP**: In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP** and select `dist/advanced_vertex_editor-<version>.zip`.
+- **From ZIP**: In QGIS, open **Plugins → Manage and Install Plugins → Install from ZIP** and select `dist/vertex_o_rama-<version>.zip`.
 - **From source (macOS)**:
   ```bash
   make deploy4   # QGIS 4.x
   # or
   make deploy    # QGIS 3.x
   ```
-  Then enable **Advanced Vertex Editor** in **Plugins → Manage and Install Plugins**.
+  Then enable **Vertex-o-Rama** in **Plugins → Manage and Install Plugins**.
 
 ## Translations (i18n)
 
-All UI labels, tooltips, table headers, and calculator status/error messages are wrapped for Qt translation (`QTranslator`), loading `advanced_vertex_editor/i18n/advanced_vertex_editor_<locale>.qm` (or `<lang>.qm`) automatically based on QGIS's `locale/userLocale` setting.
+All UI labels, tooltips, table headers, and calculator status/error messages are wrapped for Qt translation (`QTranslator`), loading `vertex_o_rama/i18n/vertex_o_rama_<locale>.qm` (or `<lang>.qm`) automatically based on QGIS's `locale/userLocale` setting.
 
 To add or update a translation:
 
-1. Refresh the `.ts` template (and any existing `advanced_vertex_editor_*.ts` files):
+1. Refresh the `.ts` template (and any existing `vertex_o_rama_*.ts` files):
    ```bash
    make i18n-extract
    ```
-2. Copy `advanced_vertex_editor/i18n/advanced_vertex_editor.ts` to `advanced_vertex_editor/i18n/advanced_vertex_editor_<lang>.ts` (for example `es`, `fr`, `de`) and fill in the `<translation>` tags (using Qt Linguist or a text editor).
+2. Copy `vertex_o_rama/i18n/vertex_o_rama.ts` to `vertex_o_rama/i18n/vertex_o_rama_<lang>.ts` (for example `es`, `fr`, `de`) and fill in the `<translation>` tags (using Qt Linguist or a text editor).
 3. Compile `.ts` files into `.qm` binaries (automatically included by `make package`):
    ```bash
    make i18n-compile

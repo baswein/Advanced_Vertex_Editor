@@ -20,33 +20,33 @@ jobs:
 
       - name: Run ruff lint and format checks
         run: |
-          ruff check advanced_vertex_editor tests scripts
-          ruff format --check advanced_vertex_editor tests scripts
+          ruff check vertex_o_rama tests scripts
+          ruff format --check vertex_o_rama tests scripts
 
       - name: Build and validate plugin package
         run: |
           mkdir -p dist
-          VERSION=$(sed -n 's/^version=//p' advanced_vertex_editor/metadata.txt | head -n 1)
-          cp LICENSE advanced_vertex_editor/LICENSE
-          zip -r "dist/advanced_vertex_editor-${VERSION}.zip" advanced_vertex_editor \
+          VERSION=$(sed -n 's/^version=//p' vertex_o_rama/metadata.txt | head -n 1)
+          cp LICENSE vertex_o_rama/LICENSE
+          zip -r "dist/vertex_o_rama-${VERSION}.zip" vertex_o_rama \
             -x "*/__pycache__/*" "*.pyc" "*.pyo" "*/.DS_Store" "*.DS_Store" "*.ts"
-          rm -f advanced_vertex_editor/LICENSE
+          rm -f vertex_o_rama/LICENSE
           python - <<'PY'
           import configparser
           import glob
           import zipfile
 
-          zips = glob.glob("dist/advanced_vertex_editor-*.zip")
+          zips = glob.glob("dist/vertex_o_rama-*.zip")
           assert len(zips) == 1, f"Expected single zip, found {zips}"
           with zipfile.ZipFile(zips[0]) as zf:
               names = zf.namelist()
-              assert all(n.startswith("advanced_vertex_editor/") for n in names), names
-              assert "advanced_vertex_editor/__init__.py" in names
-              assert "advanced_vertex_editor/metadata.txt" in names
-              assert "advanced_vertex_editor/LICENSE" in names
+              assert all(n.startswith("vertex_o_rama/") for n in names), names
+              assert "vertex_o_rama/__init__.py" in names
+              assert "vertex_o_rama/metadata.txt" in names
+              assert "vertex_o_rama/LICENSE" in names
               bad = [n for n in names if "__pycache__" in n or n.endswith((".pyc", ".pyo", ".ts", ".DS_Store"))]
               assert not bad, f"Unexpected artifacts in zip: {bad}"
-              meta = zf.read("advanced_vertex_editor/metadata.txt").decode("utf-8")
+              meta = zf.read("vertex_o_rama/metadata.txt").decode("utf-8")
 
           cfg = configparser.ConfigParser()
           cfg.read_string(meta)

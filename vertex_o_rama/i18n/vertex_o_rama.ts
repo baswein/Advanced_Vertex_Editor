@@ -2,21 +2,21 @@
 <!DOCTYPE TS>
 <TS version="2.1">
 <context>
-    <name>AdvancedVertexEditorPlugin</name>
+    <name>VertexORamaPlugin</name>
     <message>
         <location filename="../plugin.py" line="53" />
-        <source>Advanced Vertex Editor</source>
+        <source>Vertex-o-Rama</source>
         <translation type="unfinished" />
     </message>
     <message>
         <location filename="../plugin.py" line="78" />
         <location filename="../plugin.py" line="54" />
-        <source>&amp;Advanced Vertex Editor</source>
+        <source>&amp;Vertex-o-Rama</source>
         <translation type="unfinished" />
     </message>
     <message>
         <location filename="../plugin.py" line="58" />
-        <source>Open Advanced Vertex Editor panel for bulk vertex editing and field calculations</source>
+        <source>Open Vertex-o-Rama panel for bulk vertex editing and field calculations</source>
         <translation type="unfinished" />
     </message>
 </context><context>
@@ -410,7 +410,7 @@
     <name>VertexEditorDockWidget</name>
     <message>
         <location filename="../vertex_editor_dock.py" line="232" />
-        <source>Advanced Vertex Editor</source>
+        <source>Vertex-o-Rama</source>
         <translation type="unfinished" />
     </message>
     <message>
